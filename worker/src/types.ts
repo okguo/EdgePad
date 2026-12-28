@@ -1,7 +1,8 @@
 export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
-  ADMIN_SECRET: string;
+  /** 未配置时回落到 DEFAULT_ADMIN_SECRET */
+  ADMIN_SECRET?: string;
   ASSETS: Fetcher;
 }
 

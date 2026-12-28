@@ -54,9 +54,13 @@ export async function checkShareToken(
   return { ok: true, mode: canEdit ? 'edit' : 'view', share };
 }
 
+/** 未配置 ADMIN_SECRET 环境变量时的默认管理密钥（可被 wrangler secret / .dev.vars 覆盖） */
+export const DEFAULT_ADMIN_SECRET = '122333';
+
 /** 管理端鉴权：Authorization: Bearer <ADMIN_SECRET> */
-export function isAdmin(request: Request, adminSecret: string): boolean {
+export function isAdmin(request: Request, adminSecret: string | undefined): boolean {
+  const secret = adminSecret && adminSecret.length > 0 ? adminSecret : DEFAULT_ADMIN_SECRET;
   const header = request.headers.get('Authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  return adminSecret.length > 0 && token === adminSecret;
+  return token === secret;
 }

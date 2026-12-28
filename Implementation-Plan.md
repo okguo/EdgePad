@@ -49,7 +49,7 @@
 - `PATCH /api/docs/:id`：重命名 / 移动所属库。
 - `GET/POST/PATCH/DELETE /api/spaces`：库（知识库）管理；删除库时文档移入未分组。
 - `DELETE /api/docs/:id`：软删除；支持 `?hard=1` 彻底删除并清理 R2 对象。
-- 管理端鉴权中间件：校验 `ADMIN_SECRET`（Header 或 Cloudflare Access，先 Secret 后 Access）。
+- 管理端鉴权中间件：校验 `ADMIN_SECRET`（环境变量；未配置时内置默认值 `122333`，生产用 `wrangler secret put` 覆盖，后续可升级 Cloudflare Access）。
 
 **验收**：接口可用 curl 全流程调用；无鉴权请求返回 401。
 

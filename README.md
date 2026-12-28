@@ -41,7 +41,7 @@
 | 存储 | Cloudflare R2 | 原文件、图片附件、历史快照 |
 | 协同 | 乐观锁（version）→ Yjs + Durable Objects | 两阶段演进，先零成本起步 |
 
-## 📁 项目结构（规划）
+## 📁 项目结构
 
 ```
 EdgePad/
@@ -53,6 +53,63 @@ EdgePad/
 └── Implementation-Plan.md  # 分步实施计划
 ```
 
+## 🚀 部署
+
+### 架构说明
+
+单 Worker 全栈部署：`/api/*` 由 Hono 处理，其余路径由 Workers Static Assets 托管 `web/dist` 前端产物（SPA 回退 `index.html`），前后端同域零 CORS。
+
+### 本地开发
+
+```bash
+# 1. 安装依赖（Node.js ≥ 20）
+npm install
+
+# 2.（可选）配置本地管理密钥；不配置时使用默认值 122333
+cp worker/.dev.vars.example worker/.dev.vars
+
+# 3. 应用本地数据库迁移
+npm run db:migrate:local
+
+# 4. 同时拉起前端 (5173) 与 Worker (8787)
+npm run dev
+```
+
+打开 http://localhost:5173 ，输入管理密钥进入管理后台。
+
+### 生产部署（Cloudflare）
+
+```bash
+# 0. 登录 Cloudflare
+npx wrangler login
+
+# 1. 创建 D1 与 R2（将返回的 database_id 写入 worker/wrangler.toml）
+npx wrangler d1 create edgepad-db
+npx wrangler r2 bucket create edgepad-files
+
+# 2. 应用远程迁移
+npm run db:migrate:remote
+
+# 3.（可选）设置生产管理密钥；不设置时使用默认值 122333
+npx wrangler secret put ADMIN_SECRET
+
+# 4. 构建前端并部署（Worker + 静态资产）
+npm run build
+npm run deploy -w worker
+```
+
+### 自定义域名
+
+`worker/wrangler.toml` 中已配置路由（示例为线上实例）：
+
+```toml
+routes = [{ pattern = "pad.yeeook.com/*", zone_name = "yeeook.com" }]
+```
+
+改为你的域名即可（域名需托管在 Cloudflare）；不配路由时可通过 `edgepad-api.<你的子域>.workers.dev` 访问。
+
+> 历史说明：本项目最初规划部署在 Cloudflare Pages，因账户级 Pages 限制改用 Workers Static Assets——等效且天然同域。
+
 ## 🗄 数据模型（D1）
 
 - **`documents`**：文档主表（标题、类型、正文/R2 key、所属库 `space_id`、乐观锁 `version`、软删除标记）
@@ -60,7 +117,7 @@ EdgePad/
 - **`shares`**：分享与权限表（`read_token` / `edit_token`、过期时间、吊销标记）
 - **`snapshots`**：历史快照表（P1，版本号 + R2 快照键）
 
-## 🔌 核心 API（规划）
+## 🔌 核心 API
 
 | 类型 | 接口 | 说明 |
 | --- | --- | --- |
