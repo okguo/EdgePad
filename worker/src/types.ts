@@ -10,8 +10,16 @@ export interface DocumentRow {
   doc_type: 'md' | 'txt' | 'docx' | 'pdf';
   content: string;
   r2_key: string | null;
+  space_id: string | null;
   version: number;
   is_deleted: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SpaceRow {
+  id: string;
+  name: string;
   created_at: number;
   updated_at: number;
 }
