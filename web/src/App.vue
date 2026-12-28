@@ -4,7 +4,7 @@ import { RouterView } from 'vue-router';
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900">
-    <header class="border-b border-slate-200 bg-white">
+    <header class="no-print border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3">
         <router-link to="/" class="text-lg font-semibold tracking-tight">
           Edge<span class="text-sky-600">Pad</span>

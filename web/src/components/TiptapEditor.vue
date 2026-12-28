@@ -30,6 +30,8 @@ function readMarkdown(editor: { storage: Record<string, unknown> }): string {
 
 const uploadingImage = ref(false);
 const imageInput = ref<HTMLInputElement>();
+// 移动端默认收起工具栏，桌面默认展开
+const toolbarOpen = ref(window.innerWidth >= 768);
 
 async function uploadAndInsert(file: File) {
   uploadingImage.value = true;
@@ -102,12 +104,20 @@ const btn = 'rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-200 disable
 </script>
 
 <template>
-  <div class="rounded-lg border border-slate-200 bg-white">
-    <!-- 工具栏：横向滚动兼容移动端（M3 再做折叠优化） -->
+  <div class="print-area rounded-lg border border-slate-200 bg-white">
+    <!-- 工具栏：横向滚动 + 可折叠，兼容移动端与虚拟键盘 -->
     <div
       v-if="editable"
-      class="flex items-center gap-0.5 overflow-x-auto border-b border-slate-200 px-2 py-1.5 whitespace-nowrap"
+      class="no-print flex items-center border-b border-slate-200 px-2 py-1.5"
     >
+      <button
+        class="mr-1 shrink-0 rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-200"
+        :title="toolbarOpen ? '收起工具栏' : '展开工具栏'"
+        @click="toolbarOpen = !toolbarOpen"
+      >
+        {{ toolbarOpen ? '▲ 收起' : '▼ 工具' }}
+      </button>
+      <div v-show="toolbarOpen" class="flex items-center gap-0.5 overflow-x-auto whitespace-nowrap">
       <button :class="btn" title="加粗" @click="editor?.chain().focus().toggleBold().run()"><b>B</b></button>
       <button :class="btn" title="斜体" @click="editor?.chain().focus().toggleItalic().run()"><i>I</i></button>
       <button :class="btn" title="删除线" @click="editor?.chain().focus().toggleStrike().run()"><s>S</s></button>
@@ -128,6 +138,7 @@ const btn = 'rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-200 disable
       <span class="mx-1 h-4 w-px bg-slate-200"></span>
       <button :class="btn" title="撤销" @click="editor?.chain().focus().undo().run()">↩</button>
       <button :class="btn" title="重做" @click="editor?.chain().focus().redo().run()">↪</button>
+      </div>
     </div>
     <EditorContent :editor="editor" />
     <input ref="imageInput" type="file" accept="image/*" class="hidden" @change="onPickImage" />

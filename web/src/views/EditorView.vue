@@ -165,6 +165,10 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+function exportPdf() {
+  window.print();
+}
+
 onMounted(() => {
   if (!token) {
     loadError.value = '链接缺少 token 参数';
@@ -208,9 +212,17 @@ onBeforeUnmount(() => {
   </div>
 
   <div v-else-if="doc">
-    <div class="mb-3 flex flex-wrap items-center gap-2">
+    <div class="no-print mb-3 flex flex-wrap items-center gap-2">
       <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">{{ doc.title }}</h1>
       <span v-if="mode === 'view'" class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700">只读模式</span>
+      <button
+        v-if="isEditableDoc"
+        class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+        title="通过浏览器打印导出 PDF"
+        @click="exportPdf"
+      >
+        导出 PDF
+      </button>
       <template v-if="canEdit">
         <span class="text-xs" :class="status === 'error' ? 'text-red-600' : 'text-slate-400'">
           {{ status === 'error' ? saveError : STATUS_TEXT[status] }}
@@ -241,10 +253,12 @@ onBeforeUnmount(() => {
       v-else-if="doc.doc_type === 'txt'"
       v-model="txtContent"
       :readonly="!canEdit"
-      class="min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500"
+      class="screen-only min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500"
       placeholder="输入纯文本内容…"
       @input="onEdit()"
     ></textarea>
+    <!-- textarea 打印只显示可视区域，打印时切换为完整 pre -->
+    <pre v-if="doc.doc_type === 'txt'" class="print-area print-only rounded-lg bg-white px-4 py-3 font-mono text-sm whitespace-pre-wrap">{{ txtContent }}</pre>
 
     <!-- docx/pdf：只读预览 + 原文件下载 -->
     <DocxPreview v-else-if="doc.doc_type === 'docx'" :doc-id="docId" :token="token" :password="password || undefined" />

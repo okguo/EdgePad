@@ -1,2 +1,37 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+
+/* 导出 PDF：仅打印 .print-area 正文区域，隐藏导航/工具栏/按钮 */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .screen-only {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: #fff;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .print-area {
+    border: none !important;
+    box-shadow: none !important;
+  }
+  /* 防止代码块/表格/图片/引用跨页截断 */
+  .print-area pre,
+  .print-area table,
+  .print-area img,
+  .print-area blockquote {
+    break-inside: avoid;
+  }
+}
