@@ -1,0 +1,24 @@
+{
+  "name": "edgepad",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Lightweight collaborative doc space on Cloudflare Pages + Workers + D1 + R2",
+  "workspaces": [
+    "web",
+    "worker"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,worker -c blue,orange \"npm run dev -w web\" \"npm run dev -w worker\"",
+    "dev:web": "npm run dev -w web",
+    "dev:worker": "npm run dev -w worker",
+    "build": "npm run build -w web",
+    "db:migrate:local": "npm run db:migrate:local -w worker",
+    "db:migrate:remote": "npm run db:migrate:remote -w worker"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
