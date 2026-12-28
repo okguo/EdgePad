@@ -27,6 +27,22 @@ async function spaceExists(db: D1Database, id: string): Promise<boolean> {
   return row !== null;
 }
 
+/** multipart 上传的文件条目（workers-types 将 FormData.get 标为 string | null，此处做运行时校验） */
+interface UploadedFile {
+  name: string;
+  size: number;
+  type: string;
+  stream(): ReadableStream;
+}
+
+function asUpload(value: unknown): UploadedFile | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Partial<UploadedFile>;
+  if (typeof v.name !== 'string' || typeof v.size !== 'number') return null;
+  if (typeof v.type !== 'string' || typeof v.stream !== 'function') return null;
+  return v as UploadedFile;
+}
+
 // ---------- 管理端：文档列表（支持 doc_type / space_id 过滤，space_id=none 表示未分组） ----------
 app.get('/api/docs', async (c) => {
   const type = c.req.query('type');
@@ -61,7 +77,7 @@ app.post('/api/docs', async (c) => {
   if (body?.doc_type !== 'md' && body?.doc_type !== 'txt') {
     return c.json({ error: 'doc_type 仅支持 md / txt' }, 400);
   }
-  const spaceId = body.space_id ?? null;
+  const spaceId = body?.space_id ?? null;
   if (spaceId && !(await spaceExists(c.env.DB, spaceId))) {
     return c.json({ error: '库不存在' }, 400);
   }
@@ -99,11 +115,12 @@ app.patch('/api/docs/:id', async (c) => {
     params.push(title);
   }
   if ('space_id' in body) {
-    if (body.space_id !== null && !(await spaceExists(c.env.DB, body.space_id!))) {
+    const target = body.space_id ?? null;
+    if (target !== null && !(await spaceExists(c.env.DB, target))) {
       return c.json({ error: '库不存在' }, 400);
     }
     sets.push('space_id = ?');
-    params.push(body.space_id);
+    params.push(target);
   }
   if (sets.length === 0) return c.json({ error: '没有可更新的字段' }, 400);
   sets.push('updated_at = ?');
@@ -191,8 +208,9 @@ app.delete('/api/docs/:id', async (c) => {
 // ---------- 管理端：上传 .docx / .pdf ----------
 app.post('/api/docs/upload', async (c) => {
   const form = await c.req.formData().catch(() => null);
-  const file = form?.get('file');
-  if (!(file instanceof File)) return c.json({ error: '缺少 file 字段' }, 400);
+  if (!form) return c.json({ error: '表单无效' }, 400);
+  const file = asUpload(form.get('file'));
+  if (!file) return c.json({ error: '缺少 file 字段' }, 400);
   const name = file.name || '未命名文件';
   const ext = name.toLowerCase().split('.').pop();
   if (ext !== 'docx' && ext !== 'pdf') {
@@ -233,9 +251,10 @@ app.post('/api/docs/upload', async (c) => {
 // ---------- 管理端：图片上传（Markdown 插图） ----------
 app.post('/api/images', async (c) => {
   const form = await c.req.formData().catch(() => null);
-  const file = form?.get('file');
-  const docId = form?.get('doc_id');
-  if (!(file instanceof File) || typeof docId !== 'string' || !docId) {
+  if (!form) return c.json({ error: '表单无效' }, 400);
+  const file = asUpload(form.get('file'));
+  const docId = form.get('doc_id');
+  if (!file || typeof docId !== 'string' || !docId) {
     return c.json({ error: '缺少 file 或 doc_id 字段' }, 400);
   }
   if (!file.type.startsWith('image/')) return c.json({ error: '仅支持图片' }, 400);
@@ -245,11 +264,11 @@ app.post('/api/images', async (c) => {
   ).bind(docId).first();
   if (!doc) return c.json({ error: '文档不存在' }, 404);
   const ext = (file.name.toLowerCase().split('.').pop() || 'png').replace(/[^a-z0-9]/g, '') || 'png';
-  const key = `images/${docId}/${newId()}.${ext}`;
-  await c.env.BUCKET.put(key, file.stream(), {
+  const name = `${newId()}.${ext}`;
+  await c.env.BUCKET.put(`images/${docId}/${name}`, file.stream(), {
     httpMetadata: { contentType: file.type },
   });
-  return c.json({ url: `/api/public/images/${key}` }, 201);
+  return c.json({ url: `/api/public/images/${docId}/${name}` }, 201);
 });
 
 // ---------- 公共：读取文档（read/edit token → view/edit 模式） ----------
@@ -316,16 +335,14 @@ app.get('/api/public/files/:id', async (c) => {
   return c.body(object.body, { headers });
 });
 
-// ---------- 公共：图片访问（URL 携带任一有效 token） ----------
-app.get('/api/public/images/:key{.+}', async (c) => {
-  const key = c.req.param('key');
+// ---------- 公共：图片访问（URL 携带任一有效 token，权限跟随所属文档） ----------
+app.get('/api/public/images/:docId/:name', async (c) => {
+  const docId = c.req.param('docId');
+  const name = c.req.param('name');
   const token = c.req.query('token') ?? '';
-  // key 形如 images/<docId>/<name>，图片权限跟随所属文档
-  const docId = key.split('/')[1] ?? '';
-  if (!docId) return c.json({ error: 'not found' }, 404);
   const check = await checkShareToken(c.env.DB, docId, token);
   if (!check) return c.json({ error: 'forbidden' }, 403);
-  const object = await c.env.BUCKET.get(key);
+  const object = await c.env.BUCKET.get(`images/${docId}/${name}`);
   if (!object) return c.json({ error: 'not found' }, 404);
   const headers = new Headers();
   object.writeHttpMetadata(headers);
