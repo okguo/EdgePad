@@ -12,28 +12,43 @@ export function newToken(): string {
 
 export type TokenMode = 'view' | 'edit';
 
-export interface TokenCheck {
-  mode: TokenMode;
-  share: ShareRow;
+export type ShareCheckResult =
+  | { ok: true; mode: TokenMode; share: ShareRow }
+  | { ok: false; reason: 'forbidden' | 'password_required' | 'invalid_password' };
+
+/** 访问密码哈希（SHA-256）。2-4 位数字组合空间有限，哈希仅为不落明文。 */
+export async function hashPassword(password: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
- * 校验分享 token：匹配 read/edit、未吊销、未过期。
- * 返回 null 表示无效（调用方返回 403）。
+ * 校验分享 token：匹配 read/edit、未吊销、未过期；
+ * 若文档设有访问密码（password_hash），还要求 password 参数正确。
  */
 export async function checkShareToken(
   db: D1Database,
   docId: string,
   token: string,
-): Promise<TokenCheck | null> {
-  if (!token) return null;
+  password?: string,
+): Promise<ShareCheckResult> {
+  const forbidden = { ok: false as const, reason: 'forbidden' as const };
+  if (!token) return forbidden;
   const share = await db
     .prepare('SELECT * FROM shares WHERE doc_id = ? AND (read_token = ? OR edit_token = ?)')
     .bind(docId, token, token)
     .first<ShareRow>();
-  if (!share || share.revoked === 1) return null;
-  if (share.expires_at !== null && share.expires_at <= Date.now()) return null;
-  return { mode: share.read_token === token ? 'view' : 'edit', share };
+  if (!share || share.revoked === 1) return forbidden;
+  if (share.expires_at !== null && share.expires_at <= Date.now()) return forbidden;
+  if (share.password_hash) {
+    if (!password) return { ok: false, reason: 'password_required' };
+    if ((await hashPassword(password)) !== share.password_hash) {
+      // 防爆破护栏：错误密码引入固定延迟
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return { ok: false, reason: 'invalid_password' };
+    }
+  }
+  return { ok: true, mode: share.read_token === token ? 'view' : 'edit', share };
 }
 
 /** 管理端鉴权：Authorization: Bearer <ADMIN_SECRET> */

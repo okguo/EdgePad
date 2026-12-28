@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context, Next } from 'hono';
 import type { DocumentRow, Env, ShareRow } from './types';
 import { DOCX_MIME, MAX_FILE_SIZE, MAX_IMAGE_SIZE, PDF_MIME } from './types';
-import { checkShareToken, isAdmin, newId, newToken } from './auth';
+import { checkShareToken, hashPassword, isAdmin, newId, newToken } from './auth';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -43,6 +43,14 @@ function asUpload(value: unknown): UploadedFile | null {
   return v as UploadedFile;
 }
 
+type ShareFailReason = 'forbidden' | 'password_required' | 'invalid_password';
+
+function shareError(c: Context<{ Bindings: Env }>, reason: ShareFailReason): Response {
+  if (reason === 'password_required') return c.json({ error: 'password_required' }, 401);
+  if (reason === 'invalid_password') return c.json({ error: 'invalid_password' }, 403);
+  return c.json({ error: 'forbidden' }, 403);
+}
+
 // ---------- 管理端：文档列表（支持 doc_type / space_id 过滤，space_id=none 表示未分组） ----------
 app.get('/api/docs', async (c) => {
   const type = c.req.query('type');
@@ -61,7 +69,7 @@ app.get('/api/docs', async (c) => {
   }
   const sql = `
     SELECT d.id, d.title, d.doc_type, d.r2_key, d.space_id, d.version, d.created_at, d.updated_at,
-           s.read_token, s.edit_token, s.expires_at, s.revoked
+           s.read_token, s.edit_token, s.expires_at, s.revoked, (s.password_hash IS NOT NULL) AS has_password
     FROM documents d
     LEFT JOIN shares s ON s.doc_id = d.id
     WHERE ${conditions.join(' AND ')}
@@ -251,10 +259,10 @@ app.post('/api/docs/upload', async (c) => {
 // ---------- 管理端：分享管理（重置 / 吊销 / 恢复 / 设置过期） ----------
 app.post('/api/docs/:id/share/reset', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json<{ action?: string; expires_at?: number | null }>().catch(() => null);
+  const body = await c.req.json<{ action?: string; expires_at?: number | null; password?: string | null }>().catch(() => null);
   const action = body?.action;
-  if (action !== 'reset' && action !== 'revoke' && action !== 'unrevoke' && action !== 'expire') {
-    return c.json({ error: 'action 须为 reset / revoke / unrevoke / expire' }, 400);
+  if (action !== 'reset' && action !== 'revoke' && action !== 'unrevoke' && action !== 'expire' && action !== 'password') {
+    return c.json({ error: 'action 须为 reset / revoke / unrevoke / expire / password' }, 400);
   }
   const share = await c.env.DB.prepare('SELECT * FROM shares WHERE doc_id = ?').bind(id)
     .first<ShareRow>();
@@ -266,6 +274,14 @@ app.post('/api/docs/:id/share/reset', async (c) => {
   } else if (action === 'revoke' || action === 'unrevoke') {
     await c.env.DB.prepare('UPDATE shares SET revoked = ? WHERE id = ?')
       .bind(action === 'revoke' ? 1 : 0, share.id).run();
+  } else if (action === 'password') {
+    const password = body?.password ?? null;
+    if (password !== null && !/^\d{2,4}$/.test(password)) {
+      return c.json({ error: '密码须为 2-4 位数字' }, 400);
+    }
+    const hash = password === null ? null : await hashPassword(password);
+    await c.env.DB.prepare('UPDATE shares SET password_hash = ? WHERE id = ?')
+      .bind(hash, share.id).run();
   } else {
     const expiresAt = body?.expires_at ?? null;
     if (expiresAt !== null && (typeof expiresAt !== 'number' || expiresAt <= Date.now())) {
@@ -306,12 +322,13 @@ app.post('/api/images', async (c) => {
 app.get('/api/public/docs/:id', async (c) => {
   const id = c.req.param('id');
   const token = c.req.query('token') ?? '';
+  const password = c.req.query('password');
   const doc = await c.env.DB.prepare(
     'SELECT id, title, doc_type, content, r2_key, version, updated_at FROM documents WHERE id = ? AND is_deleted = 0',
   ).bind(id).first<DocumentRow>();
   if (!doc) return c.json({ error: 'not found' }, 404);
-  const check = await checkShareToken(c.env.DB, id, token);
-  if (!check) return c.json({ error: 'forbidden' }, 403);
+  const check = await checkShareToken(c.env.DB, id, token, password);
+  if (!check.ok) return shareError(c, check.reason);
   return c.json({ doc: { ...doc, content: doc.r2_key ? '' : doc.content }, mode: check.mode });
 });
 
@@ -319,12 +336,13 @@ app.get('/api/public/docs/:id', async (c) => {
 app.put('/api/public/docs/:id', async (c) => {
   const id = c.req.param('id');
   const token = c.req.query('token') ?? '';
+  const password = c.req.query('password');
   const doc = await c.env.DB.prepare(
     'SELECT id, doc_type, content, version FROM documents WHERE id = ? AND is_deleted = 0',
   ).bind(id).first<DocumentRow>();
   if (!doc) return c.json({ error: 'not found' }, 404);
-  const check = await checkShareToken(c.env.DB, id, token);
-  if (!check) return c.json({ error: 'forbidden' }, 403);
+  const check = await checkShareToken(c.env.DB, id, token, password);
+  if (!check.ok) return shareError(c, check.reason);
   if (check.mode !== 'edit') return c.json({ error: '只读链接无写入权限' }, 403);
   if (doc.doc_type !== 'md' && doc.doc_type !== 'txt') {
     return c.json({ error: '该文档类型不支持编辑' }, 400);
@@ -349,12 +367,13 @@ app.put('/api/public/docs/:id', async (c) => {
 app.get('/api/public/files/:id', async (c) => {
   const id = c.req.param('id');
   const token = c.req.query('token') ?? '';
+  const password = c.req.query('password');
   const doc = await c.env.DB.prepare(
     'SELECT title, r2_key FROM documents WHERE id = ? AND is_deleted = 0',
   ).bind(id).first<Pick<DocumentRow, 'title' | 'r2_key'>>();
   if (!doc?.r2_key) return c.json({ error: 'not found' }, 404);
-  const check = await checkShareToken(c.env.DB, id, token);
-  if (!check) return c.json({ error: 'forbidden' }, 403);
+  const check = await checkShareToken(c.env.DB, id, token, password);
+  if (!check.ok) return shareError(c, check.reason);
   const object = await c.env.BUCKET.get(doc.r2_key);
   if (!object) return c.json({ error: 'not found' }, 404);
   const headers = new Headers();
@@ -371,8 +390,9 @@ app.get('/api/public/images/:docId/:name', async (c) => {
   const docId = c.req.param('docId');
   const name = c.req.param('name');
   const token = c.req.query('token') ?? '';
-  const check = await checkShareToken(c.env.DB, docId, token);
-  if (!check) return c.json({ error: 'forbidden' }, 403);
+  const password = c.req.query('password');
+  const check = await checkShareToken(c.env.DB, docId, token, password);
+  if (!check.ok) return shareError(c, check.reason);
   const object = await c.env.BUCKET.get(`images/${docId}/${name}`);
   if (!object) return c.json({ error: 'not found' }, 404);
   const headers = new Headers();
