@@ -79,6 +79,7 @@
 - 写接口仅接受 `edit_token`；只读 Token 写入一律 `403`（服务端二次校验，不依赖前端隐藏）。
 - `POST /api/docs/:id/share/reset`：重置（双 Token 换新）/ 吊销 / 恢复 / 过期时间（管理端鉴权）。
 - **访问密码（迭代需求）**：`shares.password_hash` 存储 2-4 位数字密码哈希；设置后全部公共端点要求 `password` 参数，缺失返回 `401 password_required`，错误延迟 500ms 返回 `403 invalid_password`；未设即完全开放。
+- **链接权限可切换（迭代需求）**：`shares.read_can_edit` / `edit_can_edit` 标志决定所匹配 token 的权限；管理员可将已发出链接在只读⇄读写间切换（URL 不变），`share/reset` 增加 `action=mode {link, mode}`。
 
 **验收**：只读链接写入返回 403；吊销后两种链接均失效。
 

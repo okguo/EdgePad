@@ -64,11 +64,12 @@
 
 ### 4.5 权限与双链接分享（P0）
 
-* **双 Token 机制**：每篇文档可生成两条独立分享链接：
+* **双 Token 机制**：每篇文档可生成两条独立分享链接（默认一条只读、一条读写）：
 * 只读链接：`?mode=view&token={read_token}`（隐藏编辑工具栏，编辑器置为只读；服务端拒绝任何写入请求并返回 `403`）。
 * 编辑链接：`?mode=edit&token={edit_token}`（允许进入编辑与保存）。
 
 
+* **链接权限可切换**：管理员可随时将任一已发出链接在只读⇄读写间切换（`read_can_edit` / `edit_can_edit`），切换立即生效且链接 URL 不变，接收端无需重新获取。
 * **访问密码**：文档可选设 2-4 位数字访问密码；设置后访问任一种链接均需输入密码（密码哈希存储，只设不看），未设置即完全开放。密码同时保护文档读写、文件流与图片等全部公共端点。
 * **链接管理**：管理员可随时吊销（`revoked = 1`）、恢复、重置 Token 或设置链接过期时间（`expires_at`）。
 * **管理端鉴权**：文档列表、新建、删除及上传接口受管理员鉴权保护（推荐前端与接口层接入 Cloudflare Access，或使用环境变量配置的 Admin Secret）。
@@ -115,6 +116,8 @@
 | `expires_at` | INTEGER | 过期时间戳（NULL 表示永久） |
 | `revoked` | INTEGER | 是否已吊销（0 有效 / 1 失效） |
 | `password_hash` | TEXT | 访问密码哈希（SHA-256，NULL 表示完全开放） |
+| `read_can_edit` | INTEGER | 链接 A（read_token）是否可编辑（0 只读 / 1 读写） |
+| `edit_can_edit` | INTEGER | 链接 B（edit_token）是否可编辑（0 只读 / 1 读写） |
 | `created_at` | INTEGER | 创建时间 |
 
 ### 5.4 `snapshots`（历史快照表，P1）
@@ -138,7 +141,7 @@
 * `DELETE /api/spaces/:id`：删除库，库内文档自动移入未分组。
 * `POST /api/docs/upload`：上传 `.docx` / `.pdf` 至 R2 并创建记录（可选 `space_id`）。
 * `DELETE /api/docs/:id`：软删除或彻底删除文档及关联 R2 文件。
-* `POST /api/docs/:id/share/reset`：分享管理（`action`：`reset` 重置双 Token / `revoke` 吊销 / `unrevoke` 恢复 / `expire` 设置过期 / `password` 设置或取消 2-4 位数字访问密码）。
+* `POST /api/docs/:id/share/reset`：分享管理（`action`：`reset` 重置双 Token / `revoke` 吊销 / `unrevoke` 恢复 / `expire` 设置过期 / `password` 设置或取消 2-4 位数字访问密码 / `mode` 切换链接只读⇄读写权限）。
 
 
 * **协作与访问接口（需携带 `token` 校验；文档设有访问密码时需同时携带 `password`）**：

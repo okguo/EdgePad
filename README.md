@@ -11,7 +11,7 @@
 - **🗂 知识库分组**：平铺一层的“库”（类似语雀知识库）组织文档，可未分组；库仅用于分组，分享仍按文档级双链接
 - **👀 Word / PDF 只读预览**：`docx-preview` + `PDF.js` 纯前端渲染，无需服务端转换，支持原文件下载
 - **📄 导出 PDF**：浏览器原生 `window.print()` + 专用 `@media print` 样式，零后端成本、文字可选中
-- **🔗 双链接权限**：每篇文档独立的只读 / 编辑分享链接，支持吊销、重置、过期时间与 2-4 位数字访问密码（未设即完全开放），写入权限服务端二次校验
+- **🔗 双链接权限**：每篇文档独立的只读 / 编辑分享链接，权限可在只读⇄读写间切换（URL 不变），支持吊销、重置、过期时间与 2-4 位数字访问密码（未设即完全开放），写入权限服务端二次校验
 - **📱 移动端友好**：工具栏横向滚动/折叠，适配 iOS Safari 与 Android Chrome 虚拟键盘视口
 - **💰 零成本起步**：全站托管于 Cloudflare 免费生态（Pages + Workers + D1 + R2），无需自建服务器
 
@@ -70,7 +70,7 @@ EdgePad/
 | 管理端 | `GET/POST/PATCH/DELETE /api/spaces` | 库（知识库）管理，删除时文档移入未分组 |
 | 管理端 | `POST /api/docs/upload` | 上传 .docx/.pdf（≤ 20MB）至 R2 |
 | 管理端 | `DELETE /api/docs/:id` | 软删除 / 彻底删除 |
-| 管理端 | `POST /api/docs/:id/share/reset` | 分享管理：重置 / 吊销 / 恢复 / 过期 / 访问密码 |
+| 管理端 | `POST /api/docs/:id/share/reset` | 分享管理：重置 / 吊销 / 恢复 / 过期 / 访问密码 / 权限切换 |
 | 协作端 | `GET /api/public/docs/:id?token=xxx` | 校验 Token，返回文档与权限模式 |
 | 协作端 | `PUT /api/public/docs/:id?token=xxx` | 保存（乐观锁，冲突返回 409） |
 | 协作端 | `GET /api/public/files/:id?token=xxx` | 流式代理 R2 文件（支持下载） |
