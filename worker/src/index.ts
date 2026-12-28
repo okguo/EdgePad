@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Context, Next } from 'hono';
 import type { DocumentRow, Env } from './types';
 import { DOCX_MIME, MAX_FILE_SIZE, MAX_IMAGE_SIZE, PDF_MIME } from './types';
 import { checkShareToken, isAdmin, newId, newToken } from './auth';
@@ -9,78 +10,155 @@ const app = new Hono<{ Bindings: Env }>();
 app.get('/api/health', (c) => c.json({ ok: true }));
 
 // ---------- 管理端鉴权中间件 ----------
-app.use('/api/docs', async (c, next) => {
+async function adminAuth(c: Context<{ Bindings: Env }>, next: Next) {
   if (!isAdmin(c.req.raw, c.env.ADMIN_SECRET)) {
     return c.json({ error: 'unauthorized' }, 401);
   }
   await next();
-});
-app.use('/api/docs/*', async (c, next) => {
-  if (!isAdmin(c.req.raw, c.env.ADMIN_SECRET)) {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
-  await next();
-});
-app.use('/api/images', async (c, next) => {
-  if (!isAdmin(c.req.raw, c.env.ADMIN_SECRET)) {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
-  await next();
-});
+}
+app.use('/api/docs', adminAuth);
+app.use('/api/docs/*', adminAuth);
+app.use('/api/images', adminAuth);
+app.use('/api/spaces', adminAuth);
+app.use('/api/spaces/*', adminAuth);
 
-// ---------- 管理端：文档列表 ----------
+async function spaceExists(db: D1Database, id: string): Promise<boolean> {
+  const row = await db.prepare('SELECT id FROM spaces WHERE id = ?').bind(id).first();
+  return row !== null;
+}
+
+// ---------- 管理端：文档列表（支持 doc_type / space_id 过滤，space_id=none 表示未分组） ----------
 app.get('/api/docs', async (c) => {
   const type = c.req.query('type');
-  const base = `
-    SELECT d.id, d.title, d.doc_type, d.r2_key, d.version, d.created_at, d.updated_at,
+  const spaceId = c.req.query('space_id');
+  const conditions = ['d.is_deleted = 0'];
+  const params: string[] = [];
+  if (type && ['md', 'txt', 'docx', 'pdf'].includes(type)) {
+    conditions.push('d.doc_type = ?');
+    params.push(type);
+  }
+  if (spaceId === 'none') {
+    conditions.push('d.space_id IS NULL');
+  } else if (spaceId) {
+    conditions.push('d.space_id = ?');
+    params.push(spaceId);
+  }
+  const sql = `
+    SELECT d.id, d.title, d.doc_type, d.r2_key, d.space_id, d.version, d.created_at, d.updated_at,
            s.read_token, s.edit_token
     FROM documents d
     LEFT JOIN shares s ON s.doc_id = d.id
-    WHERE d.is_deleted = 0`;
-  const stmt = type && ['md', 'txt', 'docx', 'pdf'].includes(type)
-    ? c.env.DB.prepare(`${base} AND d.doc_type = ? ORDER BY d.updated_at DESC`).bind(type)
-    : c.env.DB.prepare(`${base} ORDER BY d.updated_at DESC`);
-  const { results } = await stmt.all();
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY d.updated_at DESC`;
+  const { results } = await c.env.DB.prepare(sql).bind(...params).all();
   return c.json({ docs: results });
 });
 
 // ---------- 管理端：新建 md/txt ----------
 app.post('/api/docs', async (c) => {
-  const body = await c.req.json<{ title?: string; doc_type?: string }>().catch(() => null);
+  const body = await c.req.json<{ title?: string; doc_type?: string; space_id?: string | null }>().catch(() => null);
   const title = body?.title?.trim() || '未命名文档';
   if (body?.doc_type !== 'md' && body?.doc_type !== 'txt') {
     return c.json({ error: 'doc_type 仅支持 md / txt' }, 400);
+  }
+  const spaceId = body.space_id ?? null;
+  if (spaceId && !(await spaceExists(c.env.DB, spaceId))) {
+    return c.json({ error: '库不存在' }, 400);
   }
   const now = Date.now();
   const docId = newId();
   const share = { id: newId(), read_token: newToken(), edit_token: newToken() };
   await c.env.DB.batch([
     c.env.DB.prepare(
-      'INSERT INTO documents (id, title, doc_type, content, version, is_deleted, created_at, updated_at) VALUES (?, ?, ?, \'\', 1, 0, ?, ?)',
-    ).bind(docId, title, body.doc_type, now, now),
+      'INSERT INTO documents (id, title, doc_type, content, space_id, version, is_deleted, created_at, updated_at) VALUES (?, ?, ?, \'\', ?, 1, 0, ?, ?)',
+    ).bind(docId, title, body.doc_type, spaceId, now, now),
     c.env.DB.prepare(
       'INSERT INTO shares (id, doc_id, read_token, edit_token, expires_at, revoked, created_at) VALUES (?, ?, ?, ?, NULL, 0, ?)',
     ).bind(share.id, docId, share.read_token, share.edit_token, now),
   ]);
   return c.json({
     doc: {
-      id: docId, title, doc_type: body.doc_type, content: '', version: 1,
+      id: docId, title, doc_type: body.doc_type, content: '', space_id: spaceId, version: 1,
       created_at: now, updated_at: now,
       read_token: share.read_token, edit_token: share.edit_token,
     },
   }, 201);
 });
 
-// ---------- 管理端：重命名 ----------
+// ---------- 管理端：重命名 / 移动所属库 ----------
 app.patch('/api/docs/:id', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json<{ title?: string }>().catch(() => null);
-  const title = body?.title?.trim();
-  if (!title) return c.json({ error: 'title 不能为空' }, 400);
+  const body = await c.req.json<{ title?: string; space_id?: string | null }>().catch(() => null);
+  if (!body) return c.json({ error: '请求体无效' }, 400);
+  const sets: string[] = [];
+  const params: (string | number | null)[] = [];
+  if (typeof body.title === 'string') {
+    const title = body.title.trim();
+    if (!title) return c.json({ error: 'title 不能为空' }, 400);
+    sets.push('title = ?');
+    params.push(title);
+  }
+  if ('space_id' in body) {
+    if (body.space_id !== null && !(await spaceExists(c.env.DB, body.space_id!))) {
+      return c.json({ error: '库不存在' }, 400);
+    }
+    sets.push('space_id = ?');
+    params.push(body.space_id);
+  }
+  if (sets.length === 0) return c.json({ error: '没有可更新的字段' }, 400);
+  sets.push('updated_at = ?');
+  params.push(Date.now(), id);
   const res = await c.env.DB.prepare(
-    'UPDATE documents SET title = ?, updated_at = ? WHERE id = ? AND is_deleted = 0',
-  ).bind(title, Date.now(), id).run();
+    `UPDATE documents SET ${sets.join(', ')} WHERE id = ? AND is_deleted = 0`,
+  ).bind(...params).run();
   if (res.meta.changes === 0) return c.json({ error: 'not found' }, 404);
+  return c.json({ ok: true });
+});
+
+// ---------- 管理端：库列表（含文档数） ----------
+app.get('/api/spaces', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id, s.name, s.created_at, s.updated_at,
+            (SELECT COUNT(*) FROM documents d WHERE d.space_id = s.id AND d.is_deleted = 0) AS doc_count
+     FROM spaces s ORDER BY s.created_at ASC`,
+  ).all();
+  return c.json({ spaces: results });
+});
+
+// ---------- 管理端：新建库 ----------
+app.post('/api/spaces', async (c) => {
+  const body = await c.req.json<{ name?: string }>().catch(() => null);
+  const name = body?.name?.trim();
+  if (!name) return c.json({ error: 'name 不能为空' }, 400);
+  const now = Date.now();
+  const id = newId();
+  await c.env.DB.prepare(
+    'INSERT INTO spaces (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+  ).bind(id, name, now, now).run();
+  return c.json({ space: { id, name, created_at: now, updated_at: now, doc_count: 0 } }, 201);
+});
+
+// ---------- 管理端：重命名库 ----------
+app.patch('/api/spaces/:id', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json<{ name?: string }>().catch(() => null);
+  const name = body?.name?.trim();
+  if (!name) return c.json({ error: 'name 不能为空' }, 400);
+  const res = await c.env.DB.prepare(
+    'UPDATE spaces SET name = ?, updated_at = ? WHERE id = ?',
+  ).bind(name, Date.now(), id).run();
+  if (res.meta.changes === 0) return c.json({ error: 'not found' }, 404);
+  return c.json({ ok: true });
+});
+
+// ---------- 管理端：删除库（库内文档置为未分组，不删文档） ----------
+app.delete('/api/spaces/:id', async (c) => {
+  const id = c.req.param('id');
+  const res = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE documents SET space_id = NULL WHERE space_id = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM spaces WHERE id = ?').bind(id),
+  ]);
+  if (res[1].meta.changes === 0) return c.json({ error: 'not found' }, 404);
   return c.json({ ok: true });
 });
 
@@ -123,6 +201,10 @@ app.post('/api/docs/upload', async (c) => {
   if (file.size > MAX_FILE_SIZE) {
     return c.json({ error: '文件超过 20MB 上限' }, 413);
   }
+  const spaceId = form.get('space_id');
+  if (typeof spaceId === 'string' && spaceId && !(await spaceExists(c.env.DB, spaceId))) {
+    return c.json({ error: '库不存在' }, 400);
+  }
   const now = Date.now();
   const docId = newId();
   const r2Key = `files/${docId}.${ext}`;
@@ -132,16 +214,17 @@ app.post('/api/docs/upload', async (c) => {
   const share = { id: newId(), read_token: newToken(), edit_token: newToken() };
   await c.env.DB.batch([
     c.env.DB.prepare(
-      'INSERT INTO documents (id, title, doc_type, content, r2_key, version, is_deleted, created_at, updated_at) VALUES (?, ?, ?, \'\', ?, 1, 0, ?, ?)',
-    ).bind(docId, name, ext, r2Key, now, now),
+      'INSERT INTO documents (id, title, doc_type, content, r2_key, space_id, version, is_deleted, created_at, updated_at) VALUES (?, ?, ?, \'\', ?, ?, 1, 0, ?, ?)',
+    ).bind(docId, name, ext, r2Key, typeof spaceId === 'string' && spaceId ? spaceId : null, now, now),
     c.env.DB.prepare(
       'INSERT INTO shares (id, doc_id, read_token, edit_token, expires_at, revoked, created_at) VALUES (?, ?, ?, ?, NULL, 0, ?)',
     ).bind(share.id, docId, share.read_token, share.edit_token, now),
   ]);
   return c.json({
     doc: {
-      id: docId, title: name, doc_type: ext, r2_key: r2Key, version: 1,
-      created_at: now, updated_at: now,
+      id: docId, title: name, doc_type: ext, r2_key: r2Key,
+      space_id: typeof spaceId === 'string' && spaceId ? spaceId : null,
+      version: 1, created_at: now, updated_at: now,
       read_token: share.read_token, edit_token: share.edit_token,
     },
   }, 201);
