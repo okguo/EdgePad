@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Context, Next } from 'hono';
-import type { DocumentRow, Env } from './types';
+import type { DocumentRow, Env, ShareRow } from './types';
 import { DOCX_MIME, MAX_FILE_SIZE, MAX_IMAGE_SIZE, PDF_MIME } from './types';
 import { checkShareToken, isAdmin, newId, newToken } from './auth';
 
@@ -61,7 +61,7 @@ app.get('/api/docs', async (c) => {
   }
   const sql = `
     SELECT d.id, d.title, d.doc_type, d.r2_key, d.space_id, d.version, d.created_at, d.updated_at,
-           s.read_token, s.edit_token
+           s.read_token, s.edit_token, s.expires_at, s.revoked
     FROM documents d
     LEFT JOIN shares s ON s.doc_id = d.id
     WHERE ${conditions.join(' AND ')}
@@ -246,6 +246,37 @@ app.post('/api/docs/upload', async (c) => {
       read_token: share.read_token, edit_token: share.edit_token,
     },
   }, 201);
+});
+
+// ---------- 管理端：分享管理（重置 / 吊销 / 恢复 / 设置过期） ----------
+app.post('/api/docs/:id/share/reset', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json<{ action?: string; expires_at?: number | null }>().catch(() => null);
+  const action = body?.action;
+  if (action !== 'reset' && action !== 'revoke' && action !== 'unrevoke' && action !== 'expire') {
+    return c.json({ error: 'action 须为 reset / revoke / unrevoke / expire' }, 400);
+  }
+  const share = await c.env.DB.prepare('SELECT * FROM shares WHERE doc_id = ?').bind(id)
+    .first<ShareRow>();
+  if (!share) return c.json({ error: 'not found' }, 404);
+  if (action === 'reset') {
+    // 重置：双 token 全部换新并解除吊销，旧链接立即失效
+    await c.env.DB.prepare('UPDATE shares SET read_token = ?, edit_token = ?, revoked = 0 WHERE id = ?')
+      .bind(newToken(), newToken(), share.id).run();
+  } else if (action === 'revoke' || action === 'unrevoke') {
+    await c.env.DB.prepare('UPDATE shares SET revoked = ? WHERE id = ?')
+      .bind(action === 'revoke' ? 1 : 0, share.id).run();
+  } else {
+    const expiresAt = body?.expires_at ?? null;
+    if (expiresAt !== null && (typeof expiresAt !== 'number' || expiresAt <= Date.now())) {
+      return c.json({ error: 'expires_at 须为将来的毫秒时间戳或 null（永久）' }, 400);
+    }
+    await c.env.DB.prepare('UPDATE shares SET expires_at = ? WHERE id = ?')
+      .bind(expiresAt, share.id).run();
+  }
+  const updated = await c.env.DB.prepare('SELECT * FROM shares WHERE id = ?').bind(share.id)
+    .first<ShareRow>();
+  return c.json({ share: updated });
 });
 
 // ---------- 管理端：图片上传（Markdown 插图） ----------
