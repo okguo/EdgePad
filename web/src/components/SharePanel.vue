@@ -13,11 +13,13 @@ const busy = ref(false);
 const error = ref('');
 const copiedKey = ref('');
 const expiresInput = ref('');
+const passwordInput = ref('');
 
 const readUrl = computed(() => `${location.origin}/doc/${props.doc.id}?mode=view&token=${props.doc.read_token}`);
 const editUrl = computed(() => `${location.origin}/doc/${props.doc.id}?mode=edit&token=${props.doc.edit_token}`);
 
 const isRevoked = computed(() => props.doc.revoked === 1);
+const hasPassword = computed(() => props.doc.has_password === 1);
 const expiresText = computed(() => {
   if (!props.doc.expires_at) return '永久有效';
   const d = new Date(props.doc.expires_at);
@@ -30,11 +32,15 @@ async function copy(text: string, key: string) {
   setTimeout(() => (copiedKey.value = ''), 1500);
 }
 
-async function run(action: 'reset' | 'revoke' | 'unrevoke' | 'expire', expiresAt?: number | null) {
+async function run(
+  action: 'reset' | 'revoke' | 'unrevoke' | 'expire' | 'password',
+  opts: { expiresAt?: number | null; password?: string | null } = {},
+) {
   busy.value = true;
   error.value = '';
   try {
-    const { share } = await adminApi.shareReset(props.doc.id, action, expiresAt);
+    const { share } = await adminApi.shareReset(props.doc.id, action, opts);
+    passwordInput.value = '';
     emit('updated', share);
   } catch (e) {
     error.value = e instanceof Error ? e.message : '操作失败';
@@ -50,11 +56,25 @@ function resetTokens() {
 
 function setExpiry() {
   if (!expiresInput.value) {
-    void run('expire', null); // 清空 = 永久
+    void run('expire', { expiresAt: null }); // 清空 = 永久
     return;
   }
   const ts = new Date(expiresInput.value).getTime();
-  void run('expire', ts);
+  void run('expire', { expiresAt: ts });
+}
+
+function setPassword() {
+  const pwd = passwordInput.value.trim();
+  if (!/^\d{2,4}$/.test(pwd)) {
+    error.value = '密码须为 2-4 位数字';
+    return;
+  }
+  void run('password', { password: pwd });
+}
+
+function clearPassword() {
+  if (!window.confirm('取消访问密码后，持有链接的任何人都能直接打开，确定继续？')) return;
+  void run('password', { password: null });
 }
 </script>
 
@@ -68,6 +88,9 @@ function setExpiry() {
         <h2 class="min-w-0 flex-1 truncate text-base font-semibold">分享「{{ doc.title }}」</h2>
         <span v-if="isRevoked" class="rounded bg-red-100 px-2 py-0.5 text-xs text-red-700">已吊销</span>
         <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ expiresText }}</span>
+        <span class="rounded bg-slate-100 px-2 py-0.5 text-xs" :class="hasPassword ? 'text-sky-700' : 'text-slate-500'">
+          {{ hasPassword ? '🔒 已设密码' : '完全开放' }}
+        </span>
         <button class="rounded px-2 py-1 text-slate-400 hover:bg-slate-100" @click="emit('close')">✕</button>
       </div>
 
@@ -101,6 +124,32 @@ function setExpiry() {
             />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" :disabled="busy" @click="setExpiry">
               {{ expiresInput ? '设置' : '永久' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 pt-3">
+          <p class="mb-1 text-xs font-medium text-slate-500">访问密码（同时保护只读与编辑链接）</p>
+          <div class="flex gap-1">
+            <input
+              v-model="passwordInput"
+              type="text"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="2-4 位数字，留空即完全开放"
+              class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs"
+              @keyup.enter="setPassword"
+            />
+            <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" :disabled="busy" @click="setPassword">
+              设置
+            </button>
+            <button
+              v-if="hasPassword"
+              class="rounded-md border border-red-300 px-2 text-xs text-red-600 hover:bg-red-50"
+              :disabled="busy"
+              @click="clearPassword"
+            >
+              取消密码
             </button>
           </div>
         </div>

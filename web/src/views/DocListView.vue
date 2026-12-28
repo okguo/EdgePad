@@ -26,19 +26,16 @@ const moveMenuFor = ref<string | null>(null);
 const shareDoc = ref<DocMeta | null>(null);
 
 function onShareUpdated(share: ShareInfo) {
-  const doc = docs.value.find((d) => d.id === share.doc_id);
-  if (doc) {
+  const apply = (doc: DocMeta) => {
     doc.read_token = share.read_token;
     doc.edit_token = share.edit_token;
     doc.expires_at = share.expires_at;
     doc.revoked = share.revoked;
-  }
-  if (shareDoc.value && shareDoc.value.id === share.doc_id) {
-    shareDoc.value.read_token = share.read_token;
-    shareDoc.value.edit_token = share.edit_token;
-    shareDoc.value.expires_at = share.expires_at;
-    shareDoc.value.revoked = share.revoked;
-  }
+    doc.has_password = share.password_hash ? 1 : 0;
+  };
+  const doc = docs.value.find((d) => d.id === share.doc_id);
+  if (doc) apply(doc);
+  if (shareDoc.value && shareDoc.value.id === share.doc_id) apply(shareDoc.value);
 }
 
 const TYPE_LABEL: Record<DocMeta['doc_type'], string> = {
@@ -341,6 +338,7 @@ onMounted(() => {
           </button>
           <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ TYPE_LABEL[doc.doc_type] }}</span>
           <span v-if="doc.revoked === 1" class="rounded bg-red-100 px-2 py-0.5 text-xs text-red-600">已吊销</span>
+          <span v-if="doc.has_password === 1" class="text-xs" title="已设访问密码">🔒</span>
           <button
             class="rounded px-2 py-1 text-xs text-sky-600 hover:bg-sky-50"
             @click="shareDoc = doc"
