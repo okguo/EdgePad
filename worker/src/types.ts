@@ -1,0 +1,33 @@
+export interface Env {
+  DB: D1Database;
+  BUCKET: R2Bucket;
+  ADMIN_SECRET: string;
+}
+
+export interface DocumentRow {
+  id: string;
+  title: string;
+  doc_type: 'md' | 'txt' | 'docx' | 'pdf';
+  content: string;
+  r2_key: string | null;
+  version: number;
+  is_deleted: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ShareRow {
+  id: string;
+  doc_id: string;
+  read_token: string;
+  edit_token: string;
+  expires_at: number | null;
+  revoked: number;
+  created_at: number;
+}
+
+export const MAX_FILE_SIZE = 20 * 1024 * 1024; // .docx/.pdf 单次上传上限
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 图片上限
+
+export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const PDF_MIME = 'application/pdf';
