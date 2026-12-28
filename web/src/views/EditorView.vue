@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   ConflictError,
+  InvalidPasswordError,
+  PasswordRequiredError,
   adminApi,
   getAdminSecret,
   publicApi,
@@ -23,6 +25,10 @@ const token = (route.query.token as string) ?? '';
 const doc = ref<DocMeta | null>(null);
 const mode = ref<ShareMode>('view');
 const loadError = ref('');
+const needPassword = ref(false);
+const password = ref(sessionStorage.getItem(`edgepad.pwd.${docId}`) ?? '');
+const passwordInput = ref('');
+const passwordError = ref('');
 const version = ref(1);
 const status = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
 const saveError = ref('');
@@ -41,7 +47,8 @@ function stripImageTokens(markdown: string): string {
   return markdown.replace(IMG_URL_RE, '$1');
 }
 function injectImageTokens(markdown: string): string {
-  return markdown.replace(IMG_URL_RE, `$1?token=${token}`);
+  const suffix = password.value ? `&password=${encodeURIComponent(password.value)}` : '';
+  return markdown.replace(IMG_URL_RE, (_match, url: string) => `${url}?token=${token}${suffix}`);
 }
 
 const STATUS_TEXT = {
@@ -54,7 +61,7 @@ const STATUS_TEXT = {
 async function load() {
   loadError.value = '';
   try {
-    const res = await publicApi.fetchDoc(docId, token);
+    const res = await publicApi.fetchDoc(docId, token, password.value || undefined);
     mode.value = res.mode;
     doc.value = res.doc;
     version.value = res.doc.version;
@@ -62,9 +69,28 @@ async function load() {
     if (res.doc.doc_type === 'txt') txtContent.value = content;
     else mdContent.value = content;
     status.value = 'saved';
+    needPassword.value = false;
+    if (password.value) sessionStorage.setItem(`edgepad.pwd.${docId}`, password.value);
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : '加载失败';
+    if (e instanceof PasswordRequiredError) {
+      needPassword.value = true;
+    } else if (e instanceof InvalidPasswordError) {
+      needPassword.value = true;
+      passwordError.value = '密码错误，请重试';
+      password.value = '';
+      sessionStorage.removeItem(`edgepad.pwd.${docId}`);
+    } else {
+      loadError.value = e instanceof Error ? e.message : '加载失败';
+    }
   }
+}
+
+function submitPassword() {
+  const pwd = passwordInput.value.trim();
+  if (!pwd) return;
+  password.value = pwd;
+  passwordError.value = '';
+  void load();
 }
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -85,13 +111,15 @@ async function save() {
   const raw = doc.value.doc_type === 'txt' ? txtContent.value : mdContent.value;
   const content = stripImageTokens(raw);
   try {
-    version.value = await publicApi.saveDoc(docId, token, content, version.value);
+    version.value = await publicApi.saveDoc(docId, token, content, version.value, password.value || undefined);
     status.value = 'saved';
     conflict.value = null;
   } catch (e) {
     if (e instanceof ConflictError) {
       conflict.value = { content: e.content, version: e.version };
       status.value = 'saved';
+    } else if (e instanceof PasswordRequiredError || e instanceof InvalidPasswordError) {
+      needPassword.value = true;
     } else {
       status.value = 'error';
       saveError.value = e instanceof Error ? e.message : '保存失败';
@@ -101,7 +129,7 @@ async function save() {
 
 async function resolveByRefresh() {
   conflict.value = null;
-  const res = await publicApi.fetchDoc(docId, token);
+  const res = await publicApi.fetchDoc(docId, token, password.value || undefined);
   version.value = res.doc.version;
   const content = injectImageTokens(res.doc.content ?? '');
   if (res.doc.doc_type === 'txt') {
@@ -157,6 +185,28 @@ onBeforeUnmount(() => {
     {{ loadError === 'forbidden' ? '链接无效或已过期' : loadError }}
   </p>
 
+  <!-- 访问密码门禁 -->
+  <div v-else-if="needPassword" class="mx-auto mt-16 max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-1 text-lg font-semibold">需要访问密码</h2>
+    <p class="mb-4 text-sm text-slate-500">这篇文档设有访问密码，请输入后继续。</p>
+    <input
+      v-model="passwordInput"
+      type="password"
+      inputmode="numeric"
+      maxlength="4"
+      placeholder="2-4 位数字密码"
+      class="mb-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500"
+      @keyup.enter="submitPassword"
+    />
+    <p v-if="passwordError" class="mb-3 text-sm text-red-600">{{ passwordError }}</p>
+    <button
+      class="w-full rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700"
+      @click="submitPassword"
+    >
+      解锁
+    </button>
+  </div>
+
   <div v-else-if="doc">
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">{{ doc.title }}</h1>
@@ -197,8 +247,8 @@ onBeforeUnmount(() => {
     ></textarea>
 
     <!-- docx/pdf：只读预览 + 原文件下载 -->
-    <DocxPreview v-else-if="doc.doc_type === 'docx'" :doc-id="docId" :token="token" />
-    <PdfPreview v-else :doc-id="docId" :token="token" />
+    <DocxPreview v-else-if="doc.doc_type === 'docx'" :doc-id="docId" :token="token" :password="password || undefined" />
+    <PdfPreview v-else :doc-id="docId" :token="token" :password="password || undefined" />
 
     <ConflictDialog
       :open="conflict !== null"

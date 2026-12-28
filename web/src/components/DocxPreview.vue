@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { renderAsync } from 'docx-preview';
 
-const props = defineProps<{ docId: string; token: string }>();
+const props = defineProps<{ docId: string; token: string; password?: string }>();
 
 const container = ref<HTMLElement>();
 const loading = ref(true);
 const error = ref('');
 
+const fileUrl = computed(() => {
+  const base = `/api/public/files/${props.docId}?token=${encodeURIComponent(props.token)}`;
+  return props.password ? `${base}&password=${encodeURIComponent(props.password)}` : base;
+});
+
 onMounted(async () => {
   try {
-    const res = await fetch(
-      `/api/public/files/${props.docId}?token=${encodeURIComponent(props.token)}`,
-    );
+    const res = await fetch(fileUrl.value);
     if (!res.ok) throw new Error(res.status === 403 ? '链接无效或已过期' : `加载失败（HTTP ${res.status}）`);
     const buffer = await res.arrayBuffer();
     await renderAsync(buffer, container.value!, undefined, {
@@ -33,7 +36,7 @@ onMounted(async () => {
     <div class="flex items-center gap-2 border-b border-slate-200 px-4 py-2">
       <span class="text-xs text-slate-400">Word 预览</span>
       <a
-        :href="`/api/public/files/${docId}?token=${token}&download=1`"
+        :href="`${fileUrl}&download=1`"
         class="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
       >
         下载原文件

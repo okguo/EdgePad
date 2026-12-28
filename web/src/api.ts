@@ -38,6 +38,22 @@ export interface Space {
 
 export type ShareMode = 'view' | 'edit';
 
+/** 文档设置了访问密码，需要输入密码 */
+export class PasswordRequiredError extends Error {
+  constructor() {
+    super('password_required');
+    this.name = 'PasswordRequiredError';
+  }
+}
+
+/** 访问密码错误 */
+export class InvalidPasswordError extends Error {
+  constructor() {
+    super('invalid_password');
+    this.name = 'InvalidPasswordError';
+  }
+}
+
 /** 保存冲突（409）：服务端返回的当前版本与内容 */
 export class ConflictError extends Error {
   constructor(
@@ -155,19 +171,37 @@ export const adminApi = {
   },
 };
 
+async function publicChecked(res: Response): Promise<Response> {
+  if (res.ok) return res;
+  let body: { error?: string } | null = null;
+  try {
+    body = (await res.json()) as { error?: string };
+  } catch {
+    // 非 JSON 响应
+  }
+  if (res.status === 401 && body?.error === 'password_required') throw new PasswordRequiredError();
+  if (res.status === 403 && body?.error === 'invalid_password') throw new InvalidPasswordError();
+  throw new Error(body?.error ?? `HTTP ${res.status}`);
+}
+
+function withPassword(base: string, password?: string): string {
+  return password ? `${base}&password=${encodeURIComponent(password)}` : base;
+}
+
 export interface PublicDoc {
   doc: DocMeta;
   mode: ShareMode;
 }
 
 export const publicApi = {
-  async fetchDoc(id: string, token: string): Promise<PublicDoc> {
-    const res = await fetch(`/api/public/docs/${id}?token=${encodeURIComponent(token)}`);
-    if (!res.ok) await parseError(res);
+  async fetchDoc(id: string, token: string, password?: string): Promise<PublicDoc> {
+    const base = `/api/public/docs/${id}?token=${encodeURIComponent(token)}`;
+    const res = await publicChecked(await fetch(withPassword(base, password)));
     return (await res.json()) as PublicDoc;
   },
-  async saveDoc(id: string, token: string, content: string, version: number): Promise<number> {
-    const res = await fetch(`/api/public/docs/${id}?token=${encodeURIComponent(token)}`, {
+  async saveDoc(id: string, token: string, content: string, version: number, password?: string): Promise<number> {
+    const base = `/api/public/docs/${id}?token=${encodeURIComponent(token)}`;
+    const res = await fetch(withPassword(base, password), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content, version }),
@@ -176,7 +210,7 @@ export const publicApi = {
       const body = (await res.json()) as { version: number; content: string };
       throw new ConflictError(body.version, body.content);
     }
-    if (!res.ok) await parseError(res);
+    await publicChecked(res);
     const body = (await res.json()) as { version: number };
     return body.version;
   },

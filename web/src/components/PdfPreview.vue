@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
-const props = defineProps<{ docId: string; token: string }>();
+const props = defineProps<{ docId: string; token: string; password?: string }>();
 
 const canvas = ref<HTMLCanvasElement>();
 const loading = ref(true);
@@ -15,6 +15,11 @@ const pageNum = ref(1);
 const numPages = ref(0);
 const zoom = ref(1);
 const liveScale = ref(1);
+
+const fileUrl = computed(() => {
+  const base = `/api/public/files/${props.docId}?token=${encodeURIComponent(props.token)}`;
+  return props.password ? `${base}&password=${encodeURIComponent(props.password)}` : base;
+});
 
 let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
 let renderSeq = 0;
@@ -90,9 +95,7 @@ function onPointerEnd(e: PointerEvent) {
 
 onMounted(async () => {
   try {
-    const res = await fetch(
-      `/api/public/files/${props.docId}?token=${encodeURIComponent(props.token)}`,
-    );
+    const res = await fetch(fileUrl.value);
     if (!res.ok) throw new Error(res.status === 403 ? '链接无效或已过期' : `加载失败（HTTP ${res.status}）`);
     const data = await res.arrayBuffer();
     pdfDoc = await pdfjsLib.getDocument({ data }).promise;
@@ -124,7 +127,7 @@ onBeforeUnmount(() => {
         <button class="rounded px-2 py-1 text-xs hover:bg-slate-100" title="放大" @click="setZoom(zoom + 0.25)">+</button>
         <span class="mx-1 h-4 w-px bg-slate-200"></span>
         <a
-          :href="`/api/public/files/${docId}?token=${token}&download=1`"
+          :href="`${fileUrl}&download=1`"
           class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
         >
           下载原文件
