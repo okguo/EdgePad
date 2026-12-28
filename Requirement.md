@@ -69,7 +69,8 @@
 * 编辑链接：`?mode=edit&token={edit_token}`（允许进入编辑与保存）。
 
 
-* **链接管理**：管理员可随时吊销（`revoked = 1`）、重置 Token 或设置链接过期时间（`expires_at`）。
+* **访问密码**：文档可选设 2-4 位数字访问密码；设置后访问任一种链接均需输入密码（密码哈希存储，只设不看），未设置即完全开放。密码同时保护文档读写、文件流与图片等全部公共端点。
+* **链接管理**：管理员可随时吊销（`revoked = 1`）、恢复、重置 Token 或设置链接过期时间（`expires_at`）。
 * **管理端鉴权**：文档列表、新建、删除及上传接口受管理员鉴权保护（推荐前端与接口层接入 Cloudflare Access，或使用环境变量配置的 Admin Secret）。
 
 ### 4.6 历史快照（P1）
@@ -113,6 +114,7 @@
 | `edit_token` | TEXT (UNIQUE) | 读写访问 Token |
 | `expires_at` | INTEGER | 过期时间戳（NULL 表示永久） |
 | `revoked` | INTEGER | 是否已吊销（0 有效 / 1 失效） |
+| `password_hash` | TEXT | 访问密码哈希（SHA-256，NULL 表示完全开放） |
 | `created_at` | INTEGER | 创建时间 |
 
 ### 5.4 `snapshots`（历史快照表，P1）
@@ -136,10 +138,10 @@
 * `DELETE /api/spaces/:id`：删除库，库内文档自动移入未分组。
 * `POST /api/docs/upload`：上传 `.docx` / `.pdf` 至 R2 并创建记录（可选 `space_id`）。
 * `DELETE /api/docs/:id`：软删除或彻底删除文档及关联 R2 文件。
-* `POST /api/docs/:id/share/reset`：重置或吊销某篇文档的读写 Token。
+* `POST /api/docs/:id/share/reset`：分享管理（`action`：`reset` 重置双 Token / `revoke` 吊销 / `unrevoke` 恢复 / `expire` 设置过期 / `password` 设置或取消 2-4 位数字访问密码）。
 
 
-* **协作与访问接口（需携带 `token` 校验）**：
+* **协作与访问接口（需携带 `token` 校验；文档设有访问密码时需同时携带 `password`）**：
 * `GET /api/public/docs/:id?token=xxx`：校验 Token 有效性，返回文档元数据、正文及当前权限模式（`view` / `edit`）。
 * `PUT /api/public/docs/:id?token=xxx`：仅校验 `edit_token`；比对请求体 `version` 与数据库 `version`，一致则更新并自增版本号，不一致返回 `409 Conflict`。
 * `GET /api/public/files/:id?token=xxx`：校验 Token 后流式代理输出 R2 中的 `.docx` / `.pdf` 文件（支持 `download=1` 触发附件下载）。
