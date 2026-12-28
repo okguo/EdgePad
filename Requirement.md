@@ -1,0 +1,147 @@
+# EdgePad 项目需求文档（PRD v1.0）
+
+## 1. 项目概述
+
+* **项目名称**：EdgePad
+* **核心定位**：基于 Cloudflare Serverless 生态构建的轻量化、零自建服务器、移动端友好的在线协作文档空间。
+* **核心目标**：依托托管在 Cloudflare 的自定义域名，实现 **Markdown / TXT 多人协作编辑与导出 PDF**，并对 **Word (`.docx`) / PDF (`.pdf`) 提供只读预览与下载**，同时通过双链接机制实现轻量读写权限控制。
+
+## 2. 边界与非目标（Non-Goals）
+
+为避免过度设计导致返工，v1.0 明确**不做**以下内容：
+
+1. 不支持 `.docx` 和 `.pdf` 的在线双向编辑、批注或格式修订。
+2. 不使用服务端无头浏览器（如 Puppeteer）生成 PDF。
+3. 不构建复杂的企业级多租户、组织架构与 RBAC 审批流。
+4. 不自建独立 VPS 或持久化关系型数据库实例。
+
+## 3. 技术架构与选型
+
+* **代码组织**：Monorepo 单仓结构（`web/` 前端 + `worker/` 后端 API）。
+* **前端（Cloudflare Pages）**：
+* 核心框架：Vue 3 + Vite + TailwindCSS（绑定自定义域名 `pad.yourdomain.com`）。
+* 编辑器：`Tiptap`（原生支持 Markdown 快捷键、移动端光标与中文输入法兼容性佳）。
+* 文件预览：`docx-preview`（纯前端渲染 `.docx`）+ `PDF.js`（纯前端渲染 `.pdf`）。
+* PDF 导出：浏览器原生 `window.print()` + 专用 `@media print` 样式表（零后端成本、文字可选中）。
+
+
+* **后端与存储（Cloudflare Ecosystem）**：
+* API 网关与鉴权：**Cloudflare Workers**。
+* 元数据与权限存储：**Cloudflare D1**（SQLite 边缘数据库）。
+* 原文件与附件存储：**Cloudflare R2**（存 `.docx`、`.pdf` 原文件、图片附件及历史快照）。
+* 协同层（两阶段演进）：
+* **Phase 1（MVP 零成本）**：Workers + D1 乐观锁（`version` 字段校验）+ 自动保存/失焦同步。
+* **Phase 2（增强）**：接入 `Yjs` + **Cloudflare Durable Objects** 实现毫秒级多人实时光标与无冲突合并。
+
+
+
+
+
+## 4. 功能需求清单
+
+### 4.1 文档管理与附件上传（P0）
+
+* **新建/管理**：支持新建 Markdown (`.md`)、纯文本 (`.txt`) 文档；支持重命名、逻辑删除/彻底删除。
+* **文件上传**：支持上传 `.docx` 和 `.pdf` 文件至 R2，并在 D1 记录文件元数据与存储路径。
+* **图片支持**：Markdown 编辑支持粘贴/上传图片至 R2，并自动插入访问链接。
+
+### 4.2 在线编辑与协同（P0）
+
+* **编辑体验**：支持实时编辑 Markdown/TXT，具备标题、列表、代码块、表格、引用等常用排版能力。
+* **移动端适配**：顶部/底部工具栏支持横向滚动或折叠，兼容 iOS Safari 与 Android Chrome 虚拟键盘弹出时的视口缩放。
+* **保存与冲突处理（Phase 1）**：支持手动保存、防抖自动保存（如停止输入 2 秒后）；提交时携带 `version`，若服务端版本已更新则弹出冲突提示，支持“刷新拉取最新”或“另存为副本”。
+
+### 4.3 只读预览与下载（P0）
+
+* **`.docx` 预览**：前端拉取 R2 文件流并通过 `docx-preview` 渲染段落、表格与基础样式，提供原文件下载按钮。
+* **`.pdf` 预览**：前端通过 `PDF.js` 分页渲染，支持移动端双指缩放与翻页，提供原文件下载按钮。
+
+### 4.4 导出 PDF（P0）
+
+* 在 Markdown/TXT 的编辑视图或只读视图中，点击“导出 PDF”触发打印预览。
+* 通过 `@media print` 隐藏导航栏、工具栏、侧边栏，仅保留正文区域；针对代码块、表格、图片设置 `break-inside: avoid`，防止分页截断。
+
+### 4.5 权限与双链接分享（P0）
+
+* **双 Token 机制**：每篇文档可生成两条独立分享链接：
+* 只读链接：`?mode=view&token={read_token}`（隐藏编辑工具栏，编辑器置为只读；服务端拒绝任何写入请求并返回 `403`）。
+* 编辑链接：`?mode=edit&token={edit_token}`（允许进入编辑与保存）。
+
+
+* **链接管理**：管理员可随时吊销（`revoked = 1`）、重置 Token 或设置链接过期时间（`expires_at`）。
+* **管理端鉴权**：文档列表、新建、删除及上传接口受管理员鉴权保护（推荐前端与接口层接入 Cloudflare Access，或使用环境变量配置的 Admin Secret）。
+
+### 4.6 历史快照（P1）
+
+* 在文档大改或定时保存时，将历史版本内容写入 R2 快照目录并在 D1 记录，支持误操作后的版本回退。
+
+## 5. 数据模型设计（Cloudflare D1）
+
+### 5.1 `documents`（文档主表）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | TEXT (PK) | 文档唯一 ID（UUID / NanoID） |
+| `title` | TEXT | 文档标题 |
+| `doc_type` | TEXT | 文档类型：`md` / `txt` / `docx` / `pdf` |
+| `content` | TEXT | 小体积 `md`/`txt` 正文（或留空改存 `r2_key`） |
+| `r2_key` | TEXT | `.docx`/`.pdf` 或大文本在 R2 中的对象键 |
+| `version` | INTEGER | 乐观锁版本号，初始为 1，每次更新 +1 |
+| `is_deleted` | INTEGER | 软删除标记（0 正常 / 1 已删除） |
+| `created_at` | INTEGER | 创建时间戳（毫秒） |
+| `updated_at` | INTEGER | 最后更新时间戳（毫秒） |
+
+### 5.2 `shares`（分享与权限表）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | TEXT (PK) | 记录 ID |
+| `doc_id` | TEXT (FK) | 关联 `documents.id` |
+| `read_token` | TEXT (UNIQUE) | 只读访问 Token |
+| `edit_token` | TEXT (UNIQUE) | 读写访问 Token |
+| `expires_at` | INTEGER | 过期时间戳（NULL 表示永久） |
+| `revoked` | INTEGER | 是否已吊销（0 有效 / 1 失效） |
+| `created_at` | INTEGER | 创建时间 |
+
+### 5.3 `snapshots`（历史快照表，P1）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | TEXT (PK) | 快照 ID |
+| `doc_id` | TEXT (FK) | 关联 `documents.id` |
+| `version` | INTEGER | 对应的文档版本号 |
+| `r2_key` | TEXT | 快照正文在 R2 中的对象键 |
+| `created_at` | INTEGER | 快照生成时间 |
+
+## 6. 核心 API 接口契约（Workers）
+
+* **管理端接口（需 Admin 鉴权）**：
+* `GET /api/docs`：获取文档列表（支持按类型筛选）。
+* `POST /api/docs`：新建 `md` / `txt` 文档，自动生成默认分享 Token。
+* `POST /api/docs/upload`：上传 `.docx` / `.pdf` 至 R2 并创建记录。
+* `DELETE /api/docs/:id`：软删除或彻底删除文档及关联 R2 文件。
+* `POST /api/docs/:id/share/reset`：重置或吊销某篇文档的读写 Token。
+
+
+* **协作与访问接口（需携带 `token` 校验）**：
+* `GET /api/public/docs/:id?token=xxx`：校验 Token 有效性，返回文档元数据、正文及当前权限模式（`view` / `edit`）。
+* `PUT /api/public/docs/:id?token=xxx`：仅校验 `edit_token`；比对请求体 `version` 与数据库 `version`，一致则更新并自增版本号，不一致返回 `409 Conflict`。
+* `GET /api/public/files/:id?token=xxx`：校验 Token 后流式代理输出 R2 中的 `.docx` / `.pdf` 文件（支持 `download=1` 触发附件下载）。
+
+
+
+## 7. 非功能性需求与护栏
+
+* **安全性**：所有基于 Token 的写操作必须在 Workers 后端二次校验，禁止仅靠前端隐藏按钮控制权限。
+* **成本与限额**：
+* 单次上传附件（`.docx` / `.pdf`）大小上限建议设为 **20MB**，图片上限 **5MB**。
+* 前端自动保存需加防抖（Debounce ≥ 2s），避免高频无效写入消耗 D1 额度。
+
+
+* **域名与 HTTPS**：全站通过 Cloudflare 自定义域名提供服务，Workers 路由与 Pages 同域或配置严格的 CORS 白名单。
+
+## 8. 里程碑规划（MVP）
+
+1. **M1（骨架跑通）**：完成 `worker/` 的 D1 建表与 CRUD、`web/` 基础路由与 Tiptap 编辑器接入，跑通单人新建与保存 Markdown/TXT。
+2. **M2（权限与预览）**：落地双 Token 分享链接鉴权，接入 `docx-preview` 与 `PDF.js` 实现只读预览与下载。
+3. **M3（导出与上线）**：完善移动端响应式工具栏与 `@media print` 导出 PDF 样式，部署至 Cloudflare Pages/Workers 并绑定自定义域名。

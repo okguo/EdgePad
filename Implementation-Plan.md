@@ -1,0 +1,142 @@
+# EdgePad 分步实施计划
+
+> 依据 `Requirement.md`（PRD v1.0）制定。里程碑沿用 PRD 的 M1 → M2 → M3，之后接 P1（历史快照）
+> 与 Phase 2（实时协同增强）。每一步给出产出物与验收标准，可逐步提交、逐步验证。
+
+## 总览
+
+| 阶段 | 目标 | 关键产出 |
+| --- | --- | --- |
+| Step 0 | 工程脚手架 | Monorepo + Wrangler + D1/R2 资源就绪 |
+| M1 | 骨架跑通 | 单人可新建、编辑、保存 Markdown/TXT |
+| M2 | 权限与预览 | 双 Token 分享鉴权 + .docx/.pdf 只读预览与下载 |
+| M3 | 导出与上线 | 移动端适配 + @media print 导出 + 自定义域名部署 |
+| P1 | 历史快照 | 快照写入与版本回退 |
+| Phase 2 | 实时协同（增强） | Yjs + Durable Objects 实时光标与无冲突合并 |
+
+---
+
+## Step 0：工程脚手架
+
+**任务**
+
+1. 初始化 Monorepo：`web/`（Vue 3 + Vite + TailwindCSS）与 `worker/`（Workers API）。
+2. 创建 `wrangler.toml`：声明 D1 数据库绑定、R2 bucket 绑定、环境变量（`ADMIN_SECRET`）。
+3. 开通 Cloudflare 资源：D1 实例、R2 bucket、Pages 项目；配置本地开发代理（`vite dev` → Workers 本地）。
+4. 建立代码规范与提交约定（lint / format / 基础 CI 可选）。
+
+**验收**：`npm run dev` 同时拉起前端与 Worker 本地环境；Worker 可访问 D1 与 R2 绑定。
+
+---
+
+## M1：骨架跑通
+
+### Step 1.1 — D1 建表与迁移
+
+- 编写迁移 SQL：`documents`、`shares` 两张表（字段见 PRD 第 5 节），`snapshots` 表预留至 P1。
+- `version` 初始为 1；`is_deleted` 默认 0；`shares` 的 `read_token` / `edit_token` 建唯一索引。
+
+**验收**：迁移在本地与远端 D1 均可重复执行；表结构与 PRD 一致。
+
+### Step 1.2 — Workers 管理端 API
+
+- `GET /api/docs`：文档列表（支持 `doc_type` 筛选，过滤 `is_deleted = 1`）。
+- `POST /api/docs`：新建 `md` / `txt` 文档，同时生成默认 `read_token` / `edit_token`。
+- `DELETE /api/docs/:id`：软删除；支持 `?hard=1` 彻底删除并清理 R2 对象。
+- 管理端鉴权中间件：校验 `ADMIN_SECRET`（Header 或 Cloudflare Access，先 Secret 后 Access）。
+
+**验收**：接口可用 curl 全流程调用；无鉴权请求返回 401。
+
+### Step 1.3 — 文件上传接口
+
+- `POST /api/docs/upload`：接收 `.docx` / `.pdf`（≤ 20MB），写入 R2，在 D1 创建 `doc_type` 记录。
+- 图片上传接口：接收图片（≤ 5MB）写入 R2 附件目录，返回可访问 URL（供 Markdown 插图）。
+
+**验收**：超限/类型不符返回 4xx；上传成功后可经 R2 key 取回文件。
+
+### Step 1.4 — 前端文档列表与编辑器
+
+- 文档列表页：新建、重命名、删除入口。
+- 编辑页：接入 Tiptap，支持标题、列表、代码块、表格、引用；图片粘贴 → 上传 R2 → 插入链接。
+- 保存逻辑：手动保存 + 防抖自动保存（停止输入 ≥ 2s）；提交携带 `version`。
+- `PUT /api/public/docs/:id?token=xxx`：version 一致则更新并 +1，不一致返回 `409`；前端弹冲突提示（刷新拉取 / 另存副本）。
+
+**验收（M1 出口）**：单人完成"新建 → 编辑 → 自动保存 → 刷新后内容仍在"闭环；模拟并发提交触发 409 且可恢复。
+
+---
+
+## M2：权限与预览
+
+### Step 2.1 — 双 Token 分享鉴权
+
+- `GET /api/public/docs/:id?token=xxx`：校验 Token（存在、未吊销 `revoked = 0`、未过期 `expires_at`），返回文档元数据、正文与权限模式（`view` / `edit`）。
+- 写接口仅接受 `edit_token`；只读 Token 写入一律 `403`（服务端二次校验，不依赖前端隐藏）。
+- `POST /api/docs/:id/share/reset`：重置或吊销 Token、设置过期时间（管理端鉴权）。
+
+**验收**：只读链接写入返回 403；吊销后两种链接均失效。
+
+### Step 2.2 — 前端双模式
+
+- 解析 `?mode=view&token=...` / `?mode=edit&token=...`：view 模式隐藏工具栏、编辑器置只读；edit 模式进入完整编辑。
+- 分享管理小面板（管理员）：复制只读/编辑链接、重置、吊销。
+
+**验收**：同一文档两条链接分别表现为只读与可编辑。
+
+### Step 2.3 — .docx / .pdf 只读预览与下载
+
+- `GET /api/public/files/:id?token=xxx`：校验 Token 后流式代理输出 R2 文件；`download=1` 触发附件下载。
+- 预览页：`.docx` 用 `docx-preview` 渲染段落/表格/基础样式；`.pdf` 用 PDF.js 分页渲染，支持移动端双指缩放与翻页；均提供"下载原文件"按钮。
+
+**验收（M2 出口）**：上传的 .docx / .pdf 可通过只读链接在线预览并下载；无 Token 或错误 Token 访问返回 403。
+
+---
+
+## M3：导出与上线
+
+### Step 3.1 — 移动端适配
+
+- 顶部/底部工具栏支持横向滚动或折叠。
+- 处理 iOS Safari / Android Chrome 虚拟键盘弹出时的视口缩放（visualViewport 适配）。
+
+**验收**：真机（或模拟器）完成阅读与编辑，键盘弹起不遮挡正文与工具栏。
+
+### Step 3.2 — 导出 PDF
+
+- 编辑/只读视图提供"导出 PDF"，触发 `window.print()`。
+- `@media print` 样式：隐藏导航栏、工具栏、侧边栏，仅保留正文；代码块、表格、图片 `break-inside: avoid`。
+
+**验收**：打印预览仅含正文且分页不截断代码块/表格/图片。
+
+### Step 3.3 — 部署与域名
+
+- 前端部署 Cloudflare Pages，Worker 部署并配置路由；绑定自定义域名（如 `pad.yourdomain.com`）。
+- Workers 与 Pages 同域，或配置严格 CORS 白名单；全站 HTTPS。
+- 管理端接入 Cloudflare Access（如 Step 1.2 仅用 Secret，则此步升级）。
+
+**验收（M3 出口）**：自定义域名下完成 M1–M3 全部功能回归。
+
+---
+
+## P1：历史快照
+
+- 触发时机：文档大改（内容差异阈值）或定时保存。
+- 快照内容写入 R2 快照目录，`snapshots` 表记录 `doc_id` / `version` / `r2_key` / `created_at`。
+- 前端提供版本列表与"回退到此版本"（回退即生成新 version，不覆盖历史）。
+
+**验收**：误删内容后可通过快照列表回退恢复。
+
+---
+
+## Phase 2：实时协同增强（MVP 之后）
+
+- 接入 Yjs + Cloudflare Durable Objects：毫秒级多人实时光标与无冲突合并，替代乐观锁方案。
+- 前提：M1–P1 稳定上线且确有实时协同需求；架构上不得因 Phase 1 实现阻碍本次升级（见 `goal-and-requirements.md` 技术选型）。
+
+---
+
+## 风险与护栏（全程执行）
+
+- **安全**：所有 Token 写操作必须在 Workers 后端二次校验；任何时候不得仅靠前端隐藏按钮控制权限。
+- **限额**：.docx/.pdf ≤ 20MB，图片 ≤ 5MB；自动保存防抖 ≥ 2s，保护 D1 额度。
+- **范围纪律**：v1.0 不做 .docx/.pdf 在线编辑、不做服务端无头浏览器导出、不做企业级 RBAC、不自建数据库（PRD 第 2 节）。
+- **依赖顺序**：Step 0 → M1 → M2 → M3 严格串行；P1 可在 M2 完成后并行启动；Phase 2 独立评估。
