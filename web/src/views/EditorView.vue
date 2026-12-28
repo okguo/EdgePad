@@ -11,6 +11,8 @@ import {
 } from '../api';
 import TiptapEditor from '../components/TiptapEditor.vue';
 import ConflictDialog from '../components/ConflictDialog.vue';
+import DocxPreview from '../components/DocxPreview.vue';
+import PdfPreview from '../components/PdfPreview.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -194,25 +196,9 @@ onBeforeUnmount(() => {
       @input="onEdit()"
     ></textarea>
 
-    <!-- docx/pdf：在线预览属 M2，M1 提供原文件查看与下载 -->
-    <div v-else class="rounded-lg border border-slate-200 bg-white px-6 py-12 text-center">
-      <p class="mb-4 text-sm text-slate-500">.{{ doc.doc_type }} 文件的在线预览将在下一里程碑提供。</p>
-      <div class="flex justify-center gap-2">
-        <a
-          :href="`/api/public/files/${docId}?token=${token}`"
-          target="_blank"
-          class="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
-        >
-          查看原文件
-        </a>
-        <a
-          :href="`/api/public/files/${docId}?token=${token}&download=1`"
-          class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        >
-          下载
-        </a>
-      </div>
-    </div>
+    <!-- docx/pdf：只读预览 + 原文件下载 -->
+    <DocxPreview v-else-if="doc.doc_type === 'docx'" :doc-id="docId" :token="token" />
+    <PdfPreview v-else :doc-id="docId" :token="token" />
 
     <ConflictDialog
       :open="conflict !== null"

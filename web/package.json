@@ -10,6 +10,8 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "docx-preview": "^0.3.6",
+    "pdfjs-dist": "^4.10.38",
     "@tiptap/extension-image": "^2.10.4",
     "@tiptap/extension-placeholder": "^2.10.4",
     "@tiptap/extension-table": "^2.10.4",
