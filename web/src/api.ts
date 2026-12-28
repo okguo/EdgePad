@@ -13,9 +13,11 @@ export interface DocMeta {
   expires_at?: number | null;
   revoked?: number;
   has_password?: number;
+  read_can_edit?: number;
+  edit_can_edit?: number;
 }
 
-export type ShareAction = 'reset' | 'revoke' | 'unrevoke' | 'expire' | 'password';
+export type ShareAction = 'reset' | 'revoke' | 'unrevoke' | 'expire' | 'password' | 'mode';
 
 export interface ShareInfo {
   id: string;
@@ -25,6 +27,8 @@ export interface ShareInfo {
   expires_at: number | null;
   revoked: number;
   password_hash: string | null;
+  read_can_edit: number;
+  edit_can_edit: number;
   created_at: number;
 }
 
@@ -161,12 +165,18 @@ export const adminApi = {
   shareReset(
     docId: string,
     action: ShareAction,
-    opts: { expiresAt?: number | null; password?: string | null } = {},
+    opts: { expiresAt?: number | null; password?: string | null; link?: 'read' | 'edit'; mode?: 'view' | 'edit' } = {},
   ): Promise<{ share: ShareInfo }> {
     return adminFetch(`/api/docs/${docId}/share/reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, expires_at: opts.expiresAt ?? null, password: opts.password ?? null }),
+      body: JSON.stringify({
+        action,
+        expires_at: opts.expiresAt ?? null,
+        password: opts.password ?? null,
+        link: opts.link,
+        mode: opts.mode,
+      }),
     });
   },
 };

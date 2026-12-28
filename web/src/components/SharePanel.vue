@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { adminApi, type DocMeta, type ShareInfo } from '../api';
+import { adminApi, type DocMeta, type ShareAction, type ShareInfo } from '../api';
 
 const props = defineProps<{ doc: DocMeta }>();
 
@@ -20,6 +20,8 @@ const editUrl = computed(() => `${location.origin}/doc/${props.doc.id}?mode=edit
 
 const isRevoked = computed(() => props.doc.revoked === 1);
 const hasPassword = computed(() => props.doc.has_password === 1);
+const readCanEdit = computed(() => props.doc.read_can_edit === 1);
+const editCanEdit = computed(() => props.doc.edit_can_edit === 1);
 const expiresText = computed(() => {
   if (!props.doc.expires_at) return '永久有效';
   const d = new Date(props.doc.expires_at);
@@ -33,8 +35,8 @@ async function copy(text: string, key: string) {
 }
 
 async function run(
-  action: 'reset' | 'revoke' | 'unrevoke' | 'expire' | 'password',
-  opts: { expiresAt?: number | null; password?: string | null } = {},
+  action: ShareAction,
+  opts: { expiresAt?: number | null; password?: string | null; link?: 'read' | 'edit'; mode?: 'view' | 'edit' } = {},
 ) {
   busy.value = true;
   error.value = '';
@@ -76,6 +78,11 @@ function clearPassword() {
   if (!window.confirm('取消访问密码后，持有链接的任何人都能直接打开，确定继续？')) return;
   void run('password', { password: null });
 }
+
+function setLinkMode(link: 'read' | 'edit', event: Event) {
+  const mode = (event.target as HTMLSelectElement).value as 'view' | 'edit';
+  void run('mode', { link, mode });
+}
 </script>
 
 <template>
@@ -96,7 +103,18 @@ function clearPassword() {
 
       <div class="space-y-3">
         <div>
-          <p class="mb-1 text-xs font-medium text-slate-500">只读链接（查看）</p>
+          <div class="mb-1 flex items-center gap-2">
+            <p class="text-xs font-medium text-slate-500">链接 A</p>
+            <select
+              :value="readCanEdit ? 'edit' : 'view'"
+              :disabled="busy"
+              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+              @change="setLinkMode('read', $event)"
+            >
+              <option value="view">只读</option>
+              <option value="edit">读写</option>
+            </select>
+          </div>
           <div class="flex gap-1">
             <input readonly :value="readUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs" />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" @click="copy(readUrl, 'read')">
@@ -105,7 +123,18 @@ function clearPassword() {
           </div>
         </div>
         <div>
-          <p class="mb-1 text-xs font-medium text-slate-500">编辑链接（可修改）</p>
+          <div class="mb-1 flex items-center gap-2">
+            <p class="text-xs font-medium text-slate-500">链接 B</p>
+            <select
+              :value="editCanEdit ? 'edit' : 'view'"
+              :disabled="busy"
+              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+              @change="setLinkMode('edit', $event)"
+            >
+              <option value="view">只读</option>
+              <option value="edit">读写</option>
+            </select>
+          </div>
           <div class="flex gap-1">
             <input readonly :value="editUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs" />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" @click="copy(editUrl, 'edit')">

@@ -32,6 +32,8 @@ function onShareUpdated(share: ShareInfo) {
     doc.expires_at = share.expires_at;
     doc.revoked = share.revoked;
     doc.has_password = share.password_hash ? 1 : 0;
+    doc.read_can_edit = share.read_can_edit;
+    doc.edit_can_edit = share.edit_can_edit;
   };
   const doc = docs.value.find((d) => d.id === share.doc_id);
   if (doc) apply(doc);
