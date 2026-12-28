@@ -3,11 +3,20 @@ export interface DocMeta {
   title: string;
   doc_type: 'md' | 'txt' | 'docx' | 'pdf';
   r2_key?: string | null;
+  space_id?: string | null;
   version: number;
   created_at: number;
   updated_at: number;
   read_token?: string;
   edit_token?: string;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  doc_count: number;
+  created_at: number;
+  updated_at: number;
 }
 
 export type ShareMode = 'view' | 'edit';
@@ -53,14 +62,18 @@ async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const adminApi = {
-  listDocs(type?: string): Promise<{ docs: DocMeta[] }> {
-    return adminFetch(`/api/docs${type ? `?type=${type}` : ''}`);
+  listDocs(type?: string, spaceId?: string): Promise<{ docs: DocMeta[] }> {
+    const params = new URLSearchParams();
+    if (type) params.set('type', type);
+    if (spaceId) params.set('space_id', spaceId);
+    const query = params.toString();
+    return adminFetch(`/api/docs${query ? `?${query}` : ''}`);
   },
-  createDoc(title: string, docType: 'md' | 'txt'): Promise<{ doc: DocMeta }> {
+  createDoc(title: string, docType: 'md' | 'txt', spaceId?: string | null): Promise<{ doc: DocMeta }> {
     return adminFetch('/api/docs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, doc_type: docType }),
+      body: JSON.stringify({ title, doc_type: docType, space_id: spaceId ?? null }),
     });
   },
   renameDoc(id: string, title: string): Promise<{ ok: true }> {
@@ -70,12 +83,20 @@ export const adminApi = {
       body: JSON.stringify({ title }),
     });
   },
+  moveDoc(id: string, spaceId: string | null): Promise<{ ok: true }> {
+    return adminFetch(`/api/docs/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ space_id: spaceId }),
+    });
+  },
   deleteDoc(id: string, hard = false): Promise<{ ok: true }> {
     return adminFetch(`/api/docs/${id}${hard ? '?hard=1' : ''}`, { method: 'DELETE' });
   },
-  uploadFile(file: File): Promise<{ doc: DocMeta }> {
+  uploadFile(file: File, spaceId?: string | null): Promise<{ doc: DocMeta }> {
     const form = new FormData();
     form.append('file', file);
+    if (spaceId) form.append('space_id', spaceId);
     return adminFetch('/api/docs/upload', { method: 'POST', body: form });
   },
   uploadImage(file: File, docId: string): Promise<{ url: string }> {
@@ -83,6 +104,26 @@ export const adminApi = {
     form.append('file', file);
     form.append('doc_id', docId);
     return adminFetch('/api/images', { method: 'POST', body: form });
+  },
+  listSpaces(): Promise<{ spaces: Space[] }> {
+    return adminFetch('/api/spaces');
+  },
+  createSpace(name: string): Promise<{ space: Space }> {
+    return adminFetch('/api/spaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  },
+  renameSpace(id: string, name: string): Promise<{ ok: true }> {
+    return adminFetch(`/api/spaces/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  },
+  deleteSpace(id: string): Promise<{ ok: true }> {
+    return adminFetch(`/api/spaces/${id}`, { method: 'DELETE' });
   },
 };
 

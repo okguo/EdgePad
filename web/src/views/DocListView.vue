@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { adminApi, getAdminSecret, setAdminSecret, type DocMeta } from '../api';
+import { adminApi, getAdminSecret, setAdminSecret, type DocMeta, type Space } from '../api';
 
 const router = useRouter();
 
@@ -10,10 +10,18 @@ const authed = ref(!!getAdminSecret());
 const authError = ref('');
 
 const docs = ref<DocMeta[]>([]);
+const spaces = ref<Space[]>([]);
 const loading = ref(false);
 const listError = ref('');
 const typeFilter = ref('');
 const uploading = ref(false);
+
+/** 'all' = 全部文档；'none' = 未分组；其余为 space id */
+const selectedSpace = ref<'all' | 'none' | string>('all');
+const drawerOpen = ref(false);
+const addingSpace = ref(false);
+const newSpaceName = ref('');
+const moveMenuFor = ref<string | null>(null);
 
 const TYPE_LABEL: Record<DocMeta['doc_type'], string> = {
   md: 'Markdown',
@@ -22,13 +30,22 @@ const TYPE_LABEL: Record<DocMeta['doc_type'], string> = {
   pdf: 'PDF',
 };
 
-const filteredDocs = computed(() => docs.value);
+const selectedSpaceName = computed(() => {
+  if (selectedSpace.value === 'all') return '全部文档';
+  if (selectedSpace.value === 'none') return '未分组';
+  return spaces.value.find((s) => s.id === selectedSpace.value)?.name ?? '';
+});
+
+/** 新建文档/上传归属：仅在选中具体库时带上 */
+const currentSpaceId = computed(() =>
+  selectedSpace.value !== 'all' && selectedSpace.value !== 'none' ? selectedSpace.value : null,
+);
 
 async function login() {
   setAdminSecret(secretInput.value.trim());
   authError.value = '';
   try {
-    await loadDocs();
+    await Promise.all([loadDocs(), loadSpaces()]);
     authed.value = true;
   } catch (e) {
     authError.value = e instanceof Error ? e.message : '鉴权失败';
@@ -40,13 +57,16 @@ function logout() {
   setAdminSecret('');
   authed.value = false;
   docs.value = [];
+  spaces.value = [];
 }
 
 async function loadDocs() {
   loading.value = true;
   listError.value = '';
   try {
-    const res = await adminApi.listDocs(typeFilter.value || undefined);
+    const spaceParam =
+      selectedSpace.value === 'all' ? undefined : selectedSpace.value === 'none' ? 'none' : selectedSpace.value;
+    const res = await adminApi.listDocs(typeFilter.value || undefined, spaceParam);
     docs.value = res.docs;
   } catch (e) {
     listError.value = e instanceof Error ? e.message : '加载失败';
@@ -56,10 +76,45 @@ async function loadDocs() {
   }
 }
 
+async function loadSpaces() {
+  const res = await adminApi.listSpaces();
+  spaces.value = res.spaces;
+}
+
+function selectSpace(id: 'all' | 'none' | string) {
+  selectedSpace.value = id;
+  drawerOpen.value = false;
+  void loadDocs();
+}
+
+async function addSpace() {
+  const name = newSpaceName.value.trim();
+  if (!name) return;
+  const { space } = await adminApi.createSpace(name);
+  newSpaceName.value = '';
+  addingSpace.value = false;
+  await loadSpaces();
+  selectSpace(space.id);
+}
+
+async function renameSpacePrompt(space: Space) {
+  const name = window.prompt('重命名库', space.name);
+  if (name === null || !name.trim() || name.trim() === space.name) return;
+  await adminApi.renameSpace(space.id, name.trim());
+  await loadSpaces();
+}
+
+async function removeSpace(space: Space) {
+  if (!window.confirm(`删除库「${space.name}」？库内 ${space.doc_count} 篇文档将移入未分组（不会删除文档）。`)) return;
+  await adminApi.deleteSpace(space.id);
+  if (selectedSpace.value === space.id) selectedSpace.value = 'all';
+  await Promise.all([loadDocs(), loadSpaces()]);
+}
+
 async function createDoc(docType: 'md' | 'txt') {
   const title = window.prompt(`输入${docType === 'md' ? 'Markdown' : 'TXT'}文档标题`, '未命名文档');
   if (title === null) return;
-  const { doc } = await adminApi.createDoc(title.trim() || '未命名文档', docType);
+  const { doc } = await adminApi.createDoc(title.trim() || '未命名文档', docType, currentSpaceId.value);
   openDoc(doc);
 }
 
@@ -80,8 +135,8 @@ async function pickUpload(event: Event) {
   uploading.value = true;
   listError.value = '';
   try {
-    await adminApi.uploadFile(file);
-    await loadDocs();
+    await adminApi.uploadFile(file, currentSpaceId.value);
+    await Promise.all([loadDocs(), loadSpaces()]);
   } catch (e) {
     listError.value = e instanceof Error ? e.message : '上传失败';
   } finally {
@@ -96,13 +151,20 @@ async function renameDoc(doc: DocMeta) {
   await loadDocs();
 }
 
+async function moveDocTo(doc: DocMeta, spaceId: string | null) {
+  moveMenuFor.value = null;
+  if ((doc.space_id ?? null) === spaceId) return;
+  await adminApi.moveDoc(doc.id, spaceId);
+  await Promise.all([loadDocs(), loadSpaces()]);
+}
+
 async function removeDoc(doc: DocMeta, hard: boolean) {
   const tip = hard
     ? `彻底删除「${doc.title}」？将同时删除云端文件且不可恢复。`
     : `删除「${doc.title}」？（软删除）`;
   if (!window.confirm(tip)) return;
   await adminApi.deleteDoc(doc.id, hard);
-  await loadDocs();
+  await Promise.all([loadDocs(), loadSpaces()]);
 }
 
 function shareUrl(doc: DocMeta, kind: 'read' | 'edit'): string {
@@ -123,8 +185,12 @@ function fmtTime(ts: number): string {
   return new Date(ts).toLocaleString('zh-CN', { hour12: false });
 }
 
+const sideItem =
+  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100';
+const sideActive = 'bg-sky-50 font-medium text-sky-700';
+
 onMounted(() => {
-  if (authed.value) loadDocs();
+  if (authed.value) void Promise.all([loadDocs(), loadSpaces()]);
 });
 </script>
 
@@ -149,79 +215,175 @@ onMounted(() => {
     </button>
   </div>
 
-  <!-- 文档列表 -->
-  <div v-else>
-    <div class="mb-4 flex flex-wrap items-center gap-2">
-      <button
-        class="rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700"
-        @click="createDoc('md')"
-      >
-        + Markdown
-      </button>
-      <button
-        class="rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700"
-        @click="createDoc('txt')"
-      >
-        + TXT
-      </button>
-      <label
-        class="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100"
-        :class="{ 'opacity-50': uploading }"
-      >
-        {{ uploading ? '上传中…' : '上传 .docx / .pdf' }}
-        <input type="file" accept=".docx,.pdf" class="hidden" :disabled="uploading" @change="pickUpload" />
-      </label>
-      <select
-        v-model="typeFilter"
-        class="ml-auto rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
-        @change="loadDocs"
-      >
-        <option value="">全部类型</option>
-        <option value="md">Markdown</option>
-        <option value="txt">TXT</option>
-        <option value="docx">Word</option>
-        <option value="pdf">PDF</option>
-      </select>
-      <button class="rounded-md px-3 py-2 text-sm text-slate-500 hover:bg-slate-100" @click="logout">
-        退出
-      </button>
-    </div>
+  <div v-else class="flex items-start gap-6">
+    <!-- 移动端抽屉遮罩 -->
+    <div
+      v-if="drawerOpen"
+      class="fixed inset-0 z-30 bg-slate-900/40 md:hidden"
+      @click="drawerOpen = false"
+    ></div>
 
-    <p v-if="listError" class="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ listError }}</p>
-    <p v-if="loading" class="py-12 text-center text-sm text-slate-400">加载中…</p>
-    <p v-else-if="filteredDocs.length === 0" class="py-12 text-center text-sm text-slate-400">
-      还没有文档，点击上方按钮新建或上传。
-    </p>
+    <!-- 侧边栏：库导航（移动端抽屉） -->
+    <aside
+      class="w-56 shrink-0 rounded-lg border border-slate-200 bg-white p-3 transition-transform max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-64 max-md:overflow-y-auto max-md:rounded-none"
+      :class="drawerOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full'"
+    >
+      <p class="mb-2 px-3 text-xs font-semibold tracking-wide text-slate-400">知识库</p>
+      <nav class="space-y-0.5">
+        <button :class="[sideItem, selectedSpace === 'all' && sideActive]" @click="selectSpace('all')">
+          📚 全部文档
+        </button>
+        <button :class="[sideItem, selectedSpace === 'none' && sideActive]" @click="selectSpace('none')">
+          📄 未分组
+        </button>
+        <div v-for="space in spaces" :key="space.id" class="group relative">
+          <button
+            :class="[sideItem, selectedSpace === space.id && sideActive]"
+            @click="selectSpace(space.id)"
+          >
+            <span class="min-w-0 flex-1 truncate">🗂 {{ space.name }}</span>
+            <span class="text-xs text-slate-400">{{ space.doc_count }}</span>
+          </button>
+          <span class="absolute top-1/2 right-8 hidden -translate-y-1/2 gap-1 group-hover:flex">
+            <button
+              class="rounded px-1 text-xs text-slate-400 hover:text-sky-600"
+              title="重命名"
+              @click.stop="renameSpacePrompt(space)"
+            >✎</button>
+            <button
+              class="rounded px-1 text-xs text-slate-400 hover:text-red-600"
+              title="删除库"
+              @click.stop="removeSpace(space)"
+            >✕</button>
+          </span>
+        </div>
+      </nav>
+      <div class="mt-2 border-t border-slate-100 pt-2">
+        <div v-if="addingSpace" class="flex gap-1 px-1">
+          <input
+            v-model="newSpaceName"
+            placeholder="库名称"
+            class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-sky-500"
+            @keyup.enter="addSpace"
+            @keyup.esc="addingSpace = false"
+          />
+          <button class="rounded-md bg-sky-600 px-2 text-sm text-white" @click="addSpace">✓</button>
+        </div>
+        <button
+          v-else
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-100"
+          @click="addingSpace = true"
+        >
+          + 新建库
+        </button>
+      </div>
+    </aside>
 
-    <ul v-else class="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-      <li v-for="doc in filteredDocs" :key="doc.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-        <button class="min-w-0 flex-1 text-left" @click="openDoc(doc)">
-          <span class="block truncate font-medium hover:text-sky-700">{{ doc.title }}</span>
-          <span class="text-xs text-slate-400">v{{ doc.version }} · 更新于 {{ fmtTime(doc.updated_at) }}</span>
-        </button>
-        <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ TYPE_LABEL[doc.doc_type] }}</span>
+    <!-- 文档列表 -->
+    <section class="min-w-0 flex-1">
+      <div class="mb-4 flex flex-wrap items-center gap-2">
         <button
-          class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
-          @click="copyShare(doc, 'read')"
+          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm md:hidden"
+          title="库导航"
+          @click="drawerOpen = true"
+        >☰</button>
+        <h2 class="mr-auto text-base font-semibold">{{ selectedSpaceName }}</h2>
+        <button
+          class="rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700"
+          @click="createDoc('md')"
         >
-          {{ copiedKey === `${doc.id}:read` ? '已复制' : '只读链接' }}
+          + Markdown
         </button>
         <button
-          class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
-          @click="copyShare(doc, 'edit')"
+          class="rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700"
+          @click="createDoc('txt')"
         >
-          {{ copiedKey === `${doc.id}:edit` ? '已复制' : '编辑链接' }}
+          + TXT
         </button>
-        <button class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100" @click="renameDoc(doc)">
-          重命名
+        <label
+          class="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100"
+          :class="{ 'opacity-50': uploading }"
+        >
+          {{ uploading ? '上传中…' : '上传 .docx / .pdf' }}
+          <input type="file" accept=".docx,.pdf" class="hidden" :disabled="uploading" @change="pickUpload" />
+        </label>
+        <select
+          v-model="typeFilter"
+          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+          @change="loadDocs"
+        >
+          <option value="">全部类型</option>
+          <option value="md">Markdown</option>
+          <option value="txt">TXT</option>
+          <option value="docx">Word</option>
+          <option value="pdf">PDF</option>
+        </select>
+        <button class="rounded-md px-3 py-2 text-sm text-slate-500 hover:bg-slate-100" @click="logout">
+          退出
         </button>
-        <button class="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50" @click="removeDoc(doc, false)">
-          删除
-        </button>
-        <button class="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50" @click="removeDoc(doc, true)">
-          彻底删除
-        </button>
-      </li>
-    </ul>
+      </div>
+
+      <p v-if="listError" class="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ listError }}</p>
+      <p v-if="loading" class="py-12 text-center text-sm text-slate-400">加载中…</p>
+      <p v-else-if="docs.length === 0" class="py-12 text-center text-sm text-slate-400">
+        这里还没有文档，点击上方按钮新建或上传。
+      </p>
+
+      <ul v-else class="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        <li v-for="doc in docs" :key="doc.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+          <button class="min-w-0 flex-1 text-left" @click="openDoc(doc)">
+            <span class="block truncate font-medium hover:text-sky-700">{{ doc.title }}</span>
+            <span class="text-xs text-slate-400">v{{ doc.version }} · 更新于 {{ fmtTime(doc.updated_at) }}</span>
+          </button>
+          <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ TYPE_LABEL[doc.doc_type] }}</span>
+          <button
+            class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+            @click="copyShare(doc, 'read')"
+          >
+            {{ copiedKey === `${doc.id}:read` ? '已复制' : '只读链接' }}
+          </button>
+          <button
+            class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+            @click="copyShare(doc, 'edit')"
+          >
+            {{ copiedKey === `${doc.id}:edit` ? '已复制' : '编辑链接' }}
+          </button>
+          <span class="relative">
+            <button
+              class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+              @click="moveMenuFor = moveMenuFor === doc.id ? null : doc.id"
+            >
+              移动
+            </button>
+            <span
+              v-if="moveMenuFor === doc.id"
+              class="absolute right-0 z-20 mt-1 w-36 rounded-md border border-slate-200 bg-white py-1 shadow-lg"
+            >
+              <button
+                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+                :class="{ 'text-sky-600': !doc.space_id }"
+                @click="moveDocTo(doc, null)"
+              >未分组</button>
+              <button
+                v-for="space in spaces"
+                :key="space.id"
+                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+                :class="{ 'text-sky-600': doc.space_id === space.id }"
+                @click="moveDocTo(doc, space.id)"
+              >{{ space.name }}</button>
+            </span>
+          </span>
+          <button class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100" @click="renameDoc(doc)">
+            重命名
+          </button>
+          <button class="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50" @click="removeDoc(doc, false)">
+            删除
+          </button>
+          <button class="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50" @click="removeDoc(doc, true)">
+            彻底删除
+          </button>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
