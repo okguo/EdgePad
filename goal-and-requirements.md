@@ -87,7 +87,7 @@ PDF，支持 Word (.docx) / PDF (.pdf) 的只读预览与下载，并通过双�
 | Aspect | Choice | Rationale |
 | --- | --- | --- |
 | 代码组织 | Monorepo（`web/` + `worker/`） | 前后端单仓演进 |
-| 前端 | Vue 3 + Vite + TailwindCSS（Cloudflare Pages） | 轻量、移动端友好 |
+| 前端 | Vue 3 + Vite + TailwindCSS（Workers Static Assets 托管） | 轻量、移动端友好，与 API 同域零 CORS |
 | 编辑器 | Tiptap | 原生 Markdown 快捷键，移动端光标与中文输入法兼容性好 |
 | 文件预览 | docx-preview + PDF.js | 纯前端渲染，零后端成本 |
 | PDF 导出 | window.print() + @media print | 零后端成本，文字可选中 |

@@ -2,7 +2,11 @@ name = "edgepad-api"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
-# D1 — 元数据与权限。本地开发用占位 ID 即可；远程创建后用 `wrangler d1 create` 返回的真实 ID 替换。
+# 前端静态资产由本 Worker 托管（Workers Static Assets），
+# /api/* 由 Hono 处理，其余路径回退到 dist 静态文件，未知路径回退 index.html（SPA）
+routes = [{ pattern = "pad.yeeook.com/*", zone_name = "yeeook.com" }]
+
+# D1 — 元数据与权限。
 [[d1_databases]]
 binding = "DB"
 database_name = "edgepad-db"
@@ -13,6 +17,12 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "edgepad-files"
+
+# Workers Static Assets：托管 web/dist 前端产物（须在数组表之后定义，避免 TOML 归属歧义）
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
 
 # ADMIN_SECRET 不写在配置里：
 #   本地开发 → worker/.dev.vars 中 `ADMIN_SECRET=...`

@@ -18,8 +18,8 @@
 ## 3. 技术架构与选型
 
 * **代码组织**：Monorepo 单仓结构（`web/` 前端 + `worker/` 后端 API）。
-* **前端（Cloudflare Pages）**：
-* 核心框架：Vue 3 + Vite + TailwindCSS（绑定自定义域名 `pad.yourdomain.com`）。
+* **前端（Workers Static Assets 托管）**：
+* 核心框架：Vue 3 + Vite + TailwindCSS（绑定自定义域名 `pad.yourdomain.com`，构建产物由 Worker 静态托管，与 API 天然同域）。
 * 编辑器：`Tiptap`（原生支持 Markdown 快捷键、移动端光标与中文输入法兼容性佳）。
 * 文件预览：`docx-preview`（纯前端渲染 `.docx`）+ `PDF.js`（纯前端渲染 `.pdf`）。
 * PDF 导出：浏览器原生 `window.print()` + 专用 `@media print` 样式表（零后端成本、文字可选中）。
@@ -156,10 +156,10 @@
 * 前端自动保存需加防抖（Debounce ≥ 2s），避免高频无效写入消耗 D1 额度。
 
 
-* **域名与 HTTPS**：全站通过 Cloudflare 自定义域名提供服务，Workers 路由与 Pages 同域或配置严格的 CORS 白名单。
+* **域名与 HTTPS**：全站通过 Cloudflare 自定义域名提供服务；前端静态资产由 Workers Static Assets 托管，与 API 同域（`domain/api/*` 由 Hono 处理，其余路径回退 SPA），无 CORS 问题。
 
 ## 8. 里程碑规划（MVP）
 
 1. **M1（骨架跑通）**：完成 `worker/` 的 D1 建表与 CRUD、`web/` 基础路由与 Tiptap 编辑器接入，跑通单人新建与保存 Markdown/TXT。
 2. **M2（权限与预览）**：落地双 Token 分享链接鉴权，接入 `docx-preview` 与 `PDF.js` 实现只读预览与下载。
-3. **M3（导出与上线）**：完善移动端响应式工具栏与 `@media print` 导出 PDF 样式，部署至 Cloudflare Pages/Workers 并绑定自定义域名。
+3. **M3（导出与上线）**：完善移动端响应式工具栏与 `@media print` 导出 PDF 样式，部署至 Cloudflare Workers（Static Assets 托管前端）并绑定自定义域名。

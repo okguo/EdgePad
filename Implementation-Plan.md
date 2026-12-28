@@ -3,9 +3,9 @@
 > 依据 `Requirement.md`（PRD v1.0）制定。里程碑沿用 PRD 的 M1 → M2 → M3，之后接 P1（历史快照）
 > 与 Phase 2（实时协同增强）。每一步给出产出物与验收标准，可逐步提交、逐步验证。
 
-> **当前进度（2026-12 更新）**：Step 0、M1 ✅（含库/知识库分组）、M2 ✅ 已完成并验收
-> （含迭代需求：分享访问密码——2-4 位数字，未设即完全开放）；
-> 远程 D1 `edgepad-db` 与 R2 `edgepad-files` 已创建。M3 进行中。
+> **当前进度（2026-12 更新）**：Step 0、M1 ✅（含库/知识库分组）、M2 ✅（含分享访问密码）、
+> M3 ✅ 已完成并验收。**已上线：https://pad.yeeook.com**。
+> 部署架构变更：因 Cloudflare 账户级 Pages 限制，前端改由 Workers Static Assets 托管（同域零 CORS）。
 
 ## 总览
 
@@ -14,7 +14,7 @@
 | Step 0 | 工程脚手架 | ✅ 已完成 | Monorepo + Wrangler + D1/R2 资源就绪 |
 | M1 | 骨架跑通 | ✅ 已完成 | 单人可新建、编辑、保存 Markdown/TXT；库分组 |
 | M2 | 权限与预览 | ✅ 已完成 | 双 Token 分享鉴权 + 访问密码 + .docx/.pdf 只读预览与下载 |
-| M3 | 导出与上线 | 🔨 进行中 | 移动端适配 + @media print 导出 + 自定义域名部署 |
+| M3 | 导出与上线 | ✅ 已完成 | 移动端适配 + @media print 导出 + Workers 静态托管上线（pad.yeeook.com） |
 | P1 | 历史快照 | ⬜ 未开始 | 快照写入与版本回退 |
 | Phase 2 | 实时协同（增强） | ⬜ 未开始 | Yjs + Durable Objects 实时光标与无冲突合并 |
 
@@ -115,13 +115,15 @@
 
 **验收**：打印预览仅含正文且分页不截断代码块/表格/图片。
 
-### Step 3.3 — 部署与域名
+### Step 3.3 — 部署与域名（实际采用 Workers Static Assets）
 
-- 前端部署 Cloudflare Pages，Worker 部署并配置路由；绑定自定义域名（如 `pad.yourdomain.com`）。
-- Workers 与 Pages 同域，或配置严格 CORS 白名单；全站 HTTPS。
-- 管理端接入 Cloudflare Access（如 Step 1.2 仅用 Secret，则此步升级）。
+- **架构变更**：Pages 遭 Cloudflare 账户级限制（code 8000036），改用 Workers Static Assets——Worker 同时托管前端静态产物与 API。
+- `wrangler.toml`：`[assets]`（`directory = ../web/dist`，`binding = "ASSETS"`，`not_found_handling = single-page-application`）+ 路由 `pad.yeeook.com/*`；Hono `app.notFound` 回退 `env.ASSETS.fetch`。
+- 部署：`vite build` 后 `wrangler deploy`，全站经自定义域名 HTTPS 提供服务，前后端同域无 CORS。
+- 管理端保持 `ADMIN_SECRET`（用户确认，不接 Cloudflare Access）。
+- 注意 TOML 顺序：`[assets]` 须在 `[[d1_databases]]` / `[[r2_buckets]]` 之后定义，且 wrangler 4 需显式 `binding = "ASSETS"`。
 
-**验收（M3 出口）**：自定义域名下完成 M1–M3 全部功能回归。
+**验收（M3 出口）**：自定义域名下完成 M1–M3 全部功能回归（https://pad.yeeook.com 已验证：SPA 200 / SPA 回退 200 / API 200 / 建文档-保存-读取全链路 / 未鉴权 401）。
 
 ---
 

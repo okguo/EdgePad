@@ -2,8 +2,8 @@
 
 > 基于 Cloudflare Serverless 生态的轻量化、零自建服务器、移动端友好的在线协作文档空间。
 
-[![Deploy](https://img.shields.io/badge/deploy-Cloudflare%20Pages%20%2B%20Workers-F38020?logo=cloudflare&logoColor=white)](https://github.com/okguo/EdgePad)
-[![Status](https://img.shields.io/badge/status-M1%20已%E5%AE%8C%E6%88%90-brightgreen)](#%E9%87%8C%E7%A8%8B%E7%A2%91%E8%A7%84%E5%88%92)
+[![Live](https://img.shields.io/badge/live-pad.yeeook.com-brightgreen)](https://pad.yeeook.com)
+[![Deploy](https://img.shields.io/badge/deploy-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://github.com/okguo/EdgePad)
 
 ## ✨ 特性
 
@@ -19,25 +19,24 @@
 
 ```
 ┌─────────────────────────────────────────────────┐
-│              Cloudflare 自定义域名                │
-├──────────────────────┬──────────────────────────┤
-│   web/ (Pages)        │   worker/ (Workers)      │
-│   Vue 3 + Vite        │   API 网关 + Token 鉴权    │
-│   TailwindCSS         │                          │
-│   Tiptap 编辑器       ├──────────┬───────────────┤
-│   docx-preview        │   D1      │   R2          │
-│   PDF.js              │  元数据    │  原文件/图片   │
-│                       │  权限      │  历史快照      │
-└──────────────────────┴──────────┴───────────────┘
+│        pad.yeeook.com（Cloudflare 自定义域）      │
+├─────────────────────────────────────────────────┤
+│   Cloudflare Worker（Hono）                       │
+│   ├─ /api/*  → API 路由 + Token 鉴权              │
+│   └─ 其余     → Workers Static Assets（SPA 前端）  │
+│        ├──────────┬───────────────┐               │
+│        D1          R2              web/dist       │
+│      元数据/权限   原文件/图片/快照   Vue 3 + Vite  │
+└─────────────────────────────────────────────────┘
 ```
 
 | 层面 | 选型 | 说明 |
 | --- | --- | --- |
 | 代码组织 | Monorepo（`web/` + `worker/`） | 前后端单仓演进 |
-| 前端 | Vue 3 + Vite + TailwindCSS | 部署于 Cloudflare Pages |
+| 前端 | Vue 3 + Vite + TailwindCSS | Workers Static Assets 静态托管 |
 | 编辑器 | Tiptap | Markdown 快捷键、移动端兼容 |
 | 文件预览 | docx-preview + PDF.js | 纯前端渲染，零转换成本 |
-| 后端 | Cloudflare Workers | 边缘 API 与鉴权 |
+| 后端 | Cloudflare Workers（Hono） | 边缘 API 与鉴权 |
 | 数据库 | Cloudflare D1（SQLite） | 文档元数据与分享权限 |
 | 存储 | Cloudflare R2 | 原文件、图片附件、历史快照 |
 | 协同 | 乐观锁（version）→ Yjs + Durable Objects | 两阶段演进，先零成本起步 |
@@ -81,7 +80,7 @@ EdgePad/
 - [x] **Step 0**：工程脚手架（Monorepo + Wrangler + D1/R2 资源）✅ 已完成
 - [x] **M1**：骨架跑通 —— D1 建表、CRUD API、Tiptap 编辑器、乐观锁自动保存 ✅ 已完成（含迭代需求：库/知识库分组）
 - [x] **M2**：权限与预览 —— 双 Token 分享鉴权、访问密码、.docx/.pdf 只读预览与下载 ✅ 已完成
-- [ ] **M3**：导出与上线 —— 移动端适配、`@media print` 导出 PDF、自定义域名部署
+- [x] **M3**：导出与上线 —— 移动端适配、`@media print` 导出 PDF、Workers Static Assets 上线 ✅ [pad.yeeook.com](https://pad.yeeook.com)
 - [ ] **P1**：历史快照 —— R2 快照写入与版本回退
 - [ ] **Phase 2**：实时协同 —— Yjs + Durable Objects 毫秒级多人光标
 

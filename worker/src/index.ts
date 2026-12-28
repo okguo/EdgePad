@@ -401,4 +401,7 @@ app.get('/api/public/images/:docId/:name', async (c) => {
   return c.body(object.body, { headers });
 });
 
+// ---------- 非 API 路径回退到静态资产（SPA 前端） ----------
+app.notFound((c) => c.env.ASSETS.fetch(c.req.raw));
+
 export default app;
