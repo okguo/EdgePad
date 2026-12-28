@@ -33,6 +33,8 @@ export interface ShareRow {
   expires_at: number | null;
   revoked: number;
   password_hash: string | null;
+  read_can_edit: number;
+  edit_can_edit: number;
   created_at: number;
 }
 

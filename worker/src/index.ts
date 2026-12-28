@@ -69,7 +69,8 @@ app.get('/api/docs', async (c) => {
   }
   const sql = `
     SELECT d.id, d.title, d.doc_type, d.r2_key, d.space_id, d.version, d.created_at, d.updated_at,
-           s.read_token, s.edit_token, s.expires_at, s.revoked, (s.password_hash IS NOT NULL) AS has_password
+           s.read_token, s.edit_token, s.expires_at, s.revoked, (s.password_hash IS NOT NULL) AS has_password,
+           s.read_can_edit, s.edit_can_edit
     FROM documents d
     LEFT JOIN shares s ON s.doc_id = d.id
     WHERE ${conditions.join(' AND ')}
@@ -259,10 +260,23 @@ app.post('/api/docs/upload', async (c) => {
 // ---------- 管理端：分享管理（重置 / 吊销 / 恢复 / 设置过期） ----------
 app.post('/api/docs/:id/share/reset', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json<{ action?: string; expires_at?: number | null; password?: string | null }>().catch(() => null);
+  const body = await c.req.json<{
+    action?: string;
+    expires_at?: number | null;
+    password?: string | null;
+    link?: string;
+    mode?: string;
+  }>().catch(() => null);
   const action = body?.action;
-  if (action !== 'reset' && action !== 'revoke' && action !== 'unrevoke' && action !== 'expire' && action !== 'password') {
-    return c.json({ error: 'action 须为 reset / revoke / unrevoke / expire / password' }, 400);
+  if (
+    action !== 'reset' &&
+    action !== 'revoke' &&
+    action !== 'unrevoke' &&
+    action !== 'expire' &&
+    action !== 'password' &&
+    action !== 'mode'
+  ) {
+    return c.json({ error: 'action 须为 reset / revoke / unrevoke / expire / password / mode' }, 400);
   }
   const share = await c.env.DB.prepare('SELECT * FROM shares WHERE doc_id = ?').bind(id)
     .first<ShareRow>();
@@ -282,6 +296,16 @@ app.post('/api/docs/:id/share/reset', async (c) => {
     const hash = password === null ? null : await hashPassword(password);
     await c.env.DB.prepare('UPDATE shares SET password_hash = ? WHERE id = ?')
       .bind(hash, share.id).run();
+  } else if (action === 'mode') {
+    // 切换已发出链接的只读/读写权限，token（URL）不变
+    const link = body?.link;
+    const canEdit = body?.mode;
+    if ((link !== 'read' && link !== 'edit') || (canEdit !== 'view' && canEdit !== 'edit')) {
+      return c.json({ error: 'link 须为 read / edit，mode 须为 view / edit' }, 400);
+    }
+    const column = link === 'read' ? 'read_can_edit' : 'edit_can_edit';
+    await c.env.DB.prepare(`UPDATE shares SET ${column} = ? WHERE id = ?`)
+      .bind(canEdit === 'edit' ? 1 : 0, share.id).run();
   } else {
     const expiresAt = body?.expires_at ?? null;
     if (expiresAt !== null && (typeof expiresAt !== 'number' || expiresAt <= Date.now())) {

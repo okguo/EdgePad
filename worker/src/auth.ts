@@ -48,7 +48,10 @@ export async function checkShareToken(
       return { ok: false, reason: 'invalid_password' };
     }
   }
-  return { ok: true, mode: share.read_token === token ? 'view' : 'edit', share };
+  // 权限由所匹配 token 的 can_edit 标志决定（管理员可切换已发出链接的权限）
+  const canEdit =
+    share.read_token === token ? share.read_can_edit === 1 : share.edit_can_edit === 1;
+  return { ok: true, mode: canEdit ? 'edit' : 'view', share };
 }
 
 /** 管理端鉴权：Authorization: Bearer <ADMIN_SECRET> */
