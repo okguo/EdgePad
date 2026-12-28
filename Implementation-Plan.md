@@ -3,16 +3,19 @@
 > 依据 `Requirement.md`（PRD v1.0）制定。里程碑沿用 PRD 的 M1 → M2 → M3，之后接 P1（历史快照）
 > 与 Phase 2（实时协同增强）。每一步给出产出物与验收标准，可逐步提交、逐步验证。
 
+> **当前进度（2026-12 更新）**：Step 0、M1 ✅ 已完成并验收（含迭代需求：库/知识库分组）；
+> 远程 D1 `edgepad-db` 与 R2 `edgepad-files` 已创建。M2、M3 进行中。
+
 ## 总览
 
-| 阶段 | 目标 | 关键产出 |
-| --- | --- | --- |
-| Step 0 | 工程脚手架 | Monorepo + Wrangler + D1/R2 资源就绪 |
-| M1 | 骨架跑通 | 单人可新建、编辑、保存 Markdown/TXT |
-| M2 | 权限与预览 | 双 Token 分享鉴权 + .docx/.pdf 只读预览与下载 |
-| M3 | 导出与上线 | 移动端适配 + @media print 导出 + 自定义域名部署 |
-| P1 | 历史快照 | 快照写入与版本回退 |
-| Phase 2 | 实时协同（增强） | Yjs + Durable Objects 实时光标与无冲突合并 |
+| 阶段 | 目标 | 状态 | 关键产出 |
+| --- | --- | --- | --- |
+| Step 0 | 工程脚手架 | ✅ 已完成 | Monorepo + Wrangler + D1/R2 资源就绪 |
+| M1 | 骨架跑通 | ✅ 已完成 | 单人可新建、编辑、保存 Markdown/TXT；库分组 |
+| M2 | 权限与预览 | 🔨 进行中 | 双 Token 分享鉴权 + .docx/.pdf 只读预览与下载 |
+| M3 | 导出与上线 | 🔨 进行中 | 移动端适配 + @media print 导出 + 自定义域名部署 |
+| P1 | 历史快照 | ⬜ 未开始 | 快照写入与版本回退 |
+| Phase 2 | 实时协同（增强） | ⬜ 未开始 | Yjs + Durable Objects 实时光标与无冲突合并 |
 
 ---
 
@@ -33,15 +36,17 @@
 
 ### Step 1.1 — D1 建表与迁移
 
-- 编写迁移 SQL：`documents`、`shares` 两张表（字段见 PRD 第 5 节），`snapshots` 表预留至 P1。
+- 编写迁移 SQL：`documents`、`shares` 两张表（字段见 PRD 第 5 节），`snapshots` 表预留至 P1；随后 `spaces` 表与 `documents.space_id` 以独立迁移追加（迁移只增不改）。
 - `version` 初始为 1；`is_deleted` 默认 0；`shares` 的 `read_token` / `edit_token` 建唯一索引。
 
 **验收**：迁移在本地与远端 D1 均可重复执行；表结构与 PRD 一致。
 
 ### Step 1.2 — Workers 管理端 API
 
-- `GET /api/docs`：文档列表（支持 `doc_type` 筛选，过滤 `is_deleted = 1`）。
-- `POST /api/docs`：新建 `md` / `txt` 文档，同时生成默认 `read_token` / `edit_token`。
+- `GET /api/docs`：文档列表（支持 `doc_type`、`space_id` 筛选，`space_id=none` 为未分组）。
+- `POST /api/docs`：新建 `md` / `txt` 文档（可选归属库），同时生成默认 `read_token` / `edit_token`。
+- `PATCH /api/docs/:id`：重命名 / 移动所属库。
+- `GET/POST/PATCH/DELETE /api/spaces`：库（知识库）管理；删除库时文档移入未分组。
 - `DELETE /api/docs/:id`：软删除；支持 `?hard=1` 彻底删除并清理 R2 对象。
 - 管理端鉴权中间件：校验 `ADMIN_SECRET`（Header 或 Cloudflare Access，先 Secret 后 Access）。
 
@@ -56,7 +61,7 @@
 
 ### Step 1.4 — 前端文档列表与编辑器
 
-- 文档列表页：新建、重命名、删除入口。
+- 文档列表页：左侧边栏库导航（全部 / 未分组 / 各库，移动端抽屉），新建（归属当前选中库）、重命名、移动、删除入口。
 - 编辑页：接入 Tiptap，支持标题、列表、代码块、表格、引用；图片粘贴 → 上传 R2 → 插入链接。
 - 保存逻辑：手动保存 + 防抖自动保存（停止输入 ≥ 2s）；提交携带 `version`。
 - `PUT /api/public/docs/:id?token=xxx`：version 一致则更新并 +1，不一致返回 `409`；前端弹冲突提示（刷新拉取 / 另存副本）。

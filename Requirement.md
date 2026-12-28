@@ -42,6 +42,7 @@
 ### 4.1 文档管理与附件上传（P0）
 
 * **新建/管理**：支持新建 Markdown (`.md`)、纯文本 (`.txt`) 文档；支持重命名、逻辑删除/彻底删除。
+* **库（知识库）分组**：支持创建平铺一层的“库”（类似语雀知识库，仅一层、不嵌套）对文档进行分组；文档可不属于任何库（未分组）；删除库时库内文档自动移入未分组（不删除文档）。库仅用于分组管理，不参与分享权限（分享仍按文档级双链接）。
 * **文件上传**：支持上传 `.docx` 和 `.pdf` 文件至 R2，并在 D1 记录文件元数据与存储路径。
 * **图片支持**：Markdown 编辑支持粘贴/上传图片至 R2，并自动插入访问链接。
 
@@ -91,7 +92,18 @@
 | `created_at` | INTEGER | 创建时间戳（毫秒） |
 | `updated_at` | INTEGER | 最后更新时间戳（毫秒） |
 
-### 5.2 `shares`（分享与权限表）
+### 5.2 `spaces`（库表）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | TEXT (PK) | 库唯一 ID |
+| `name` | TEXT | 库名称 |
+| `created_at` | INTEGER | 创建时间戳（毫秒） |
+| `updated_at` | INTEGER | 最后更新时间戳（毫秒） |
+
+> `documents` 表新增 `space_id`（TEXT，可空，FK → `spaces.id`）：文档所属库，`NULL` 表示未分组。
+
+### 5.3 `shares`（分享与权限表）
 
 | 字段名 | 类型 | 说明 |
 | --- | --- | --- |
@@ -103,7 +115,7 @@
 | `revoked` | INTEGER | 是否已吊销（0 有效 / 1 失效） |
 | `created_at` | INTEGER | 创建时间 |
 
-### 5.3 `snapshots`（历史快照表，P1）
+### 5.4 `snapshots`（历史快照表，P1）
 
 | 字段名 | 类型 | 说明 |
 | --- | --- | --- |
@@ -116,9 +128,13 @@
 ## 6. 核心 API 接口契约（Workers）
 
 * **管理端接口（需 Admin 鉴权）**：
-* `GET /api/docs`：获取文档列表（支持按类型筛选）。
-* `POST /api/docs`：新建 `md` / `txt` 文档，自动生成默认分享 Token。
-* `POST /api/docs/upload`：上传 `.docx` / `.pdf` 至 R2 并创建记录。
+* `GET /api/docs`：获取文档列表（支持按类型 `type`、按库 `space_id` 筛选，`space_id=none` 表示未分组）。
+* `POST /api/docs`：新建 `md` / `txt` 文档（可选 `space_id` 指定所属库），自动生成默认分享 Token。
+* `PATCH /api/docs/:id`：重命名或移动所属库（`space_id` 为 `null` 时移出到未分组）。
+* `GET /api/spaces`：获取库列表（含各库文档数）。
+* `POST /api/spaces` / `PATCH /api/spaces/:id`：新建 / 重命名库。
+* `DELETE /api/spaces/:id`：删除库，库内文档自动移入未分组。
+* `POST /api/docs/upload`：上传 `.docx` / `.pdf` 至 R2 并创建记录（可选 `space_id`）。
 * `DELETE /api/docs/:id`：软删除或彻底删除文档及关联 R2 文件。
 * `POST /api/docs/:id/share/reset`：重置或吊销某篇文档的读写 Token。
 
