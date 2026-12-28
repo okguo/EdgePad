@@ -2,11 +2,11 @@ name = "edgepad-api"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
-# D1 — 元数据与权限。database_id 由 `wrangler d1 create edgepad-db` 生成后填入。
+# D1 — 元数据与权限。本地开发用占位 ID 即可；远程创建后用 `wrangler d1 create` 返回的真实 ID 替换。
 [[d1_databases]]
 binding = "DB"
 database_name = "edgepad-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "b97fe08a-1360-4e0c-ac5b-03da6c50027a"
 migrations_dir = "migrations"
 
 # R2 — .docx/.pdf 原文件、图片附件、历史快照。
