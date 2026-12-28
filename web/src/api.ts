@@ -4,6 +4,7 @@ export interface DocMeta {
   doc_type: 'md' | 'txt' | 'docx' | 'pdf';
   r2_key?: string | null;
   space_id?: string | null;
+  content?: string;
   version: number;
   created_at: number;
   updated_at: number;

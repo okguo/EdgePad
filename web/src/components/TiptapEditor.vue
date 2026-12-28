@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { EditorContent, useEditor, type Editor } from '@tiptap/vue-3';
+import { EditorContent, useEditor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -24,7 +24,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ update: [markdown: string] }>();
 
-function readMarkdown(editor: Editor): string {
+function readMarkdown(editor: { storage: Record<string, unknown> }): string {
   return (editor.storage as unknown as MarkdownStorage).markdown.getMarkdown();
 }
 
