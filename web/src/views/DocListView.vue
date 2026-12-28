@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { adminApi, getAdminSecret, setAdminSecret, type DocMeta, type Space } from '../api';
+import { adminApi, getAdminSecret, setAdminSecret, type DocMeta, type ShareInfo, type Space } from '../api';
+import SharePanel from '../components/SharePanel.vue';
 
 const router = useRouter();
 
@@ -22,6 +23,23 @@ const drawerOpen = ref(false);
 const addingSpace = ref(false);
 const newSpaceName = ref('');
 const moveMenuFor = ref<string | null>(null);
+const shareDoc = ref<DocMeta | null>(null);
+
+function onShareUpdated(share: ShareInfo) {
+  const doc = docs.value.find((d) => d.id === share.doc_id);
+  if (doc) {
+    doc.read_token = share.read_token;
+    doc.edit_token = share.edit_token;
+    doc.expires_at = share.expires_at;
+    doc.revoked = share.revoked;
+  }
+  if (shareDoc.value && shareDoc.value.id === share.doc_id) {
+    shareDoc.value.read_token = share.read_token;
+    shareDoc.value.edit_token = share.edit_token;
+    shareDoc.value.expires_at = share.expires_at;
+    shareDoc.value.revoked = share.revoked;
+  }
+}
 
 const TYPE_LABEL: Record<DocMeta['doc_type'], string> = {
   md: 'Markdown',
@@ -166,20 +184,6 @@ async function removeDoc(doc: DocMeta, hard: boolean) {
   await adminApi.deleteDoc(doc.id, hard);
   await Promise.all([loadDocs(), loadSpaces()]);
 }
-
-function shareUrl(doc: DocMeta, kind: 'read' | 'edit'): string {
-  const token = kind === 'read' ? doc.read_token : doc.edit_token;
-  const mode = kind === 'read' ? 'view' : 'edit';
-  return `${location.origin}/doc/${doc.id}?mode=${mode}&token=${token}`;
-}
-
-async function copyShare(doc: DocMeta, kind: 'read' | 'edit') {
-  await navigator.clipboard.writeText(shareUrl(doc, kind));
-  copiedKey.value = `${doc.id}:${kind}`;
-  setTimeout(() => (copiedKey.value = ''), 1500);
-}
-
-const copiedKey = ref('');
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleString('zh-CN', { hour12: false });
@@ -336,17 +340,12 @@ onMounted(() => {
             <span class="text-xs text-slate-400">v{{ doc.version }} · 更新于 {{ fmtTime(doc.updated_at) }}</span>
           </button>
           <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ TYPE_LABEL[doc.doc_type] }}</span>
+          <span v-if="doc.revoked === 1" class="rounded bg-red-100 px-2 py-0.5 text-xs text-red-600">已吊销</span>
           <button
-            class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
-            @click="copyShare(doc, 'read')"
+            class="rounded px-2 py-1 text-xs text-sky-600 hover:bg-sky-50"
+            @click="shareDoc = doc"
           >
-            {{ copiedKey === `${doc.id}:read` ? '已复制' : '只读链接' }}
-          </button>
-          <button
-            class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
-            @click="copyShare(doc, 'edit')"
-          >
-            {{ copiedKey === `${doc.id}:edit` ? '已复制' : '编辑链接' }}
+            分享
           </button>
           <span class="relative">
             <button
@@ -385,5 +384,12 @@ onMounted(() => {
         </li>
       </ul>
     </section>
+
+    <SharePanel
+      v-if="shareDoc"
+      :doc="shareDoc"
+      @close="shareDoc = null"
+      @updated="onShareUpdated"
+    />
   </div>
 </template>

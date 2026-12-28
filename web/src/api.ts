@@ -10,6 +10,20 @@ export interface DocMeta {
   updated_at: number;
   read_token?: string;
   edit_token?: string;
+  expires_at?: number | null;
+  revoked?: number;
+}
+
+export type ShareAction = 'reset' | 'revoke' | 'unrevoke' | 'expire';
+
+export interface ShareInfo {
+  id: string;
+  doc_id: string;
+  read_token: string;
+  edit_token: string;
+  expires_at: number | null;
+  revoked: number;
+  created_at: number;
 }
 
 export interface Space {
@@ -125,6 +139,13 @@ export const adminApi = {
   },
   deleteSpace(id: string): Promise<{ ok: true }> {
     return adminFetch(`/api/spaces/${id}`, { method: 'DELETE' });
+  },
+  shareReset(docId: string, action: ShareAction, expiresAt?: number | null): Promise<{ share: ShareInfo }> {
+    return adminFetch(`/api/docs/${docId}/share/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, expires_at: expiresAt ?? null }),
+    });
   },
 };
 
