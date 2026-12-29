@@ -111,10 +111,11 @@
 
 **验收**：真机（或模拟器）完成阅读与编辑，键盘弹起不遮挡正文与工具栏。
 
-### Step 3.2 — 导出 PDF
+### Step 3.2 — 导出（PDF / Word / TXT）
 
-- 编辑/只读视图提供"导出 PDF"，触发 `window.print()`。
+- 编辑/只读视图提供「导出」菜单：PDF（`window.print()`）、Word（HTML 兼容 `.doc`）、TXT（Markdown 源码），全部纯前端实现。
 - `@media print` 样式：隐藏导航栏、工具栏、侧边栏，仅保留正文；代码块、表格、图片 `break-inside: avoid`。
+- Word 导出带 UTF-8 BOM 与 Office 命名空间（中文不乱码、Word/WPS 可打开）；TXT 导出带 BOM 的 text/plain。
 
 **验收**：打印预览仅含正文且分页不截断代码块/表格/图片。
 

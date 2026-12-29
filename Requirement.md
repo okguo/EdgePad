@@ -58,10 +58,12 @@
 * **`.docx` 预览**：前端拉取 R2 文件流并通过 `docx-preview` 渲染段落、表格与基础样式，提供原文件下载按钮。
 * **`.pdf` 预览**：前端通过 `PDF.js` 分页渲染，支持移动端双指缩放与翻页，提供原文件下载按钮。
 
-### 4.4 导出 PDF（P0）
+### 4.4 导出（PDF / Word / TXT）（P0）
 
-* 在 Markdown/TXT 的编辑视图或只读视图中，点击“导出 PDF”触发打印预览。
-* 通过 `@media print` 隐藏导航栏、工具栏、侧边栏，仅保留正文区域；针对代码块、表格、图片设置 `break-inside: avoid`，防止分页截断。
+* 在 Markdown/TXT 的编辑视图或只读视图中，点击“导出”可选 PDF、Word、TXT 三种格式。
+* **PDF**：触发浏览器 `window.print()`；通过 `@media print` 隐藏导航栏、工具栏、侧边栏，仅保留正文区域；针对代码块、表格、图片设置 `break-inside: avoid`，防止分页截断。
+* **Word（.doc）**：前端将渲染内容包装为 HTML 兼容的 `.doc`（UTF-8 BOM + Office 命名空间）直接下载，Word/WPS 可打开；零后端成本。
+* **TXT**：下载 Markdown 源码 / 纯文本（`text/plain`，含 BOM）。
 
 ### 4.5 权限与双链接分享（P0）
 

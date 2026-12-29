@@ -71,7 +71,7 @@ PDF，支持 Word (.docx) / PDF (.pdf) 的只读预览与下载，并通过双�
 - **Markdown/TXT 编辑**：Tiptap 编辑器，支持常用排版；粘贴/上传图片至 R2 并自动插入链接。
 - **保存与冲突处理**：手动保存 + 防抖自动保存；基于 version 字段的乐观锁，冲突时提示刷新拉取或另存副本。
 - **只读预览**：.docx 经 docx-preview 渲染；.pdf 经 PDF.js 分页渲染，支持移动端缩放翻页；均提供原文件下载。
-- **导出 PDF**：浏览器 window.print() + 专用 @media print 样式，隐藏导航/工具栏/侧边栏。
+- **导出多格式**：浏览器 window.print() + @media print 导出 PDF（隐藏导航/工具栏，仅留正文）；HTML 兼容 `.doc` 导出 Word；Markdown 源码导出 TXT，全部纯前端零后端成本。
 - **双链接权限**：每篇文档独立只读 Token 与编辑 Token，权限可在只读⇄读写间切换（URL 不变）；支持吊销、重置、过期时间与 2-4 位数字访问密码（哈希存储、只设不看，未设即完全开放）；写入权限在服务端二次校验。
 - **管理端鉴权**：文档管理与上传接口受 Cloudflare Access 或 Admin Secret 保护（`ADMIN_SECRET` 未配置时内置默认值 `122333`）。
 - **用量统计**：管理端展示请求/D1/R2 的免费额度与已用量（Cloudflare 官方 API，配置 `CF_API_TOKEN` 后启用）。
