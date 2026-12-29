@@ -72,6 +72,7 @@ export async function fetchUsageStats(env: Env): Promise<UsageStats | null> {
         }
         r2StorageAdaptiveGroups(limit: 1, filter: { datetime_geq: $from, datetime_leq: $to, bucketName: $bucketName }, orderBy: [datetime_DESC]) {
           max { objectCount payloadSize }
+          dimensions { datetime }
         }
       }
     }
