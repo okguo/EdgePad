@@ -98,7 +98,11 @@ function setContent(markdown: string) {
   editor.value?.commands.setContent(markdown);
 }
 
-defineExpose({ setContent });
+function getHTML(): string {
+  return editor.value?.getHTML() ?? '';
+}
+
+defineExpose({ setContent, getHTML });
 
 const btn = 'rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700';
 </script>

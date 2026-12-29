@@ -33,6 +33,7 @@ const version = ref(1);
 const status = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
 const saveError = ref('');
 const conflict = ref<{ content: string; version: number } | null>(null);
+const exportMenuOpen = ref(false);
 
 const txtContent = ref('');
 const mdContent = ref('');
@@ -180,7 +181,49 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function exportPdf() {
+  exportMenuOpen.value = false;
   window.print();
+}
+
+function downloadFile(name: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Word 导出：HTML 兼容 .doc（Word/WPS 可直接打开），UTF-8 BOM 保证中文正常 */
+function exportWord() {
+  exportMenuOpen.value = false;
+  if (!doc.value) return;
+  const bodyHtml =
+    doc.value.doc_type === 'md'
+      ? (tiptapRef.value?.getHTML() ?? '')
+      : `<pre style="font-family:Consolas,monospace;white-space:pre-wrap">${escapeHtml(txtContent.value)}</pre>`;
+  const html = [
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">',
+    `<head><meta charset="utf-8"><title>${escapeHtml(doc.value.title)}</title>`,
+    '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->',
+    '<style>body{font-family:"Microsoft YaHei",sans-serif;font-size:11pt;line-height:1.6}pre,code{font-family:Consolas,monospace;background:#f1f5f9}pre{padding:8px}table{border-collapse:collapse}td,th{border:1px solid #94a3b8;padding:4px 8px}img{max-width:100%}</style>',
+    `</head><body>${bodyHtml}</body></html>`,
+  ].join('');
+  downloadFile(`${doc.value.title}.doc`, '\ufeff' + html, 'application/msword');
+}
+
+/** TXT 导出：md 为 Markdown 源码（含 UTF-8 BOM） */
+function exportTxt() {
+  exportMenuOpen.value = false;
+  if (!doc.value) return;
+  const content =
+    doc.value.doc_type === 'md' ? stripImageTokens(mdContent.value) : txtContent.value;
+  downloadFile(`${doc.value.title}.txt`, '\ufeff' + content, 'text/plain;charset=utf-8');
 }
 
 onMounted(() => {
@@ -236,14 +279,22 @@ onBeforeUnmount(() => {
       />
       <h1 v-else class="min-w-0 flex-1 truncate px-2 py-1 text-lg font-semibold">{{ doc.title }}</h1>
       <span v-if="mode === 'view'" class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700">只读模式</span>
-      <button
-        v-if="isEditableDoc"
-        class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        title="通过浏览器打印导出 PDF"
-        @click="exportPdf"
-      >
-        导出 PDF
-      </button>
+      <span v-if="isEditableDoc" class="relative">
+        <button
+          class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          @click="exportMenuOpen = !exportMenuOpen"
+        >
+          导出 ▾
+        </button>
+        <span
+          v-if="exportMenuOpen"
+          class="absolute right-0 z-20 mt-1 w-32 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+        >
+          <button class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800" @click="exportPdf">PDF（打印）</button>
+          <button class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800" @click="exportWord">Word（.doc）</button>
+          <button class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800" @click="exportTxt">TXT（.txt）</button>
+        </span>
+      </span>
       <template v-if="canEdit">
         <span class="text-xs" :class="status === 'error' ? 'text-red-600' : 'text-slate-400'">
           {{ status === 'error' ? saveError : STATUS_TEXT[status] }}
@@ -292,5 +343,8 @@ onBeforeUnmount(() => {
       @copy="resolveByCopy"
       @close="conflict = null"
     />
+
+    <!-- 点击其他区域收起导出菜单 -->
+    <div v-if="exportMenuOpen" class="fixed inset-0 z-10" @click="exportMenuOpen = false"></div>
   </div>
 </template>
