@@ -36,6 +36,7 @@ const conflict = ref<{ content: string; version: number } | null>(null);
 
 const txtContent = ref('');
 const mdContent = ref('');
+const editTitle = ref('');
 const tiptapRef = ref<InstanceType<typeof TiptapEditor> | null>(null);
 
 const isEditableDoc = computed(() => doc.value?.doc_type === 'md' || doc.value?.doc_type === 'txt');
@@ -65,6 +66,7 @@ async function load() {
     mode.value = res.mode;
     doc.value = res.doc;
     version.value = res.doc.version;
+    editTitle.value = res.doc.title;
     const content = injectImageTokens(res.doc.content ?? '');
     if (res.doc.doc_type === 'txt') txtContent.value = content;
     else mdContent.value = content;
@@ -110,8 +112,19 @@ async function save() {
   saveError.value = '';
   const raw = doc.value.doc_type === 'txt' ? txtContent.value : mdContent.value;
   const content = stripImageTokens(raw);
+  // 标题与内容同权保存：非空且发生变化才随请求提交
+  const newTitle = editTitle.value.trim();
+  const titleToSend = newTitle && doc.value && newTitle !== doc.value.title ? newTitle : undefined;
   try {
-    version.value = await publicApi.saveDoc(docId, token, content, version.value, password.value || undefined);
+    version.value = await publicApi.saveDoc(
+      docId,
+      token,
+      content,
+      version.value,
+      password.value || undefined,
+      titleToSend,
+    );
+    if (titleToSend && doc.value) doc.value.title = titleToSend;
     status.value = 'saved';
     conflict.value = null;
   } catch (e) {
@@ -131,6 +144,7 @@ async function resolveByRefresh() {
   conflict.value = null;
   const res = await publicApi.fetchDoc(docId, token, password.value || undefined);
   version.value = res.doc.version;
+  editTitle.value = res.doc.title;
   const content = injectImageTokens(res.doc.content ?? '');
   if (res.doc.doc_type === 'txt') {
     txtContent.value = content;
@@ -213,7 +227,14 @@ onBeforeUnmount(() => {
 
   <div v-else-if="doc">
     <div class="no-print mb-3 flex flex-wrap items-center gap-2">
-      <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">{{ doc.title }}</h1>
+      <input
+        v-if="canEdit"
+        v-model="editTitle"
+        class="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-lg font-semibold outline-none hover:border-slate-300 focus:border-sky-500"
+        placeholder="文档标题"
+        @input="onEdit()"
+      />
+      <h1 v-else class="min-w-0 flex-1 truncate px-2 py-1 text-lg font-semibold">{{ doc.title }}</h1>
       <span v-if="mode === 'view'" class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700">只读模式</span>
       <button
         v-if="isEditableDoc"

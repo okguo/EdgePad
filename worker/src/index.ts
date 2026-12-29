@@ -371,13 +371,19 @@ app.put('/api/public/docs/:id', async (c) => {
   if (doc.doc_type !== 'md' && doc.doc_type !== 'txt') {
     return c.json({ error: '该文档类型不支持编辑' }, 400);
   }
-  const body = await c.req.json<{ content?: string; version?: number }>().catch(() => null);
+  const body = await c.req.json<{ content?: string; version?: number; title?: string }>().catch(() => null);
   if (typeof body?.content !== 'string' || typeof body?.version !== 'number') {
     return c.json({ error: '需要 content 与 version' }, 400);
   }
-  const res = await c.env.DB.prepare(
-    'UPDATE documents SET content = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
-  ).bind(body.content, Date.now(), id, body.version).run();
+  // 标题可选：与内容同权（编辑链接即可修改），非空才更新
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const res = title
+    ? await c.env.DB.prepare(
+        'UPDATE documents SET content = ?, title = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
+      ).bind(body.content, title, Date.now(), id, body.version).run()
+    : await c.env.DB.prepare(
+        'UPDATE documents SET content = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
+      ).bind(body.content, Date.now(), id, body.version).run();
   if (res.meta.changes === 0) {
     const current = await c.env.DB.prepare(
       'SELECT content, version FROM documents WHERE id = ?',

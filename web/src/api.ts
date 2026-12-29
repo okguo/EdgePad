@@ -209,12 +209,19 @@ export const publicApi = {
     const res = await publicChecked(await fetch(withPassword(base, password)));
     return (await res.json()) as PublicDoc;
   },
-  async saveDoc(id: string, token: string, content: string, version: number, password?: string): Promise<number> {
+  async saveDoc(
+    id: string,
+    token: string,
+    content: string,
+    version: number,
+    password?: string,
+    title?: string,
+  ): Promise<number> {
     const base = `/api/public/docs/${id}?token=${encodeURIComponent(token)}`;
     const res = await fetch(withPassword(base, password), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, version }),
+      body: JSON.stringify(title === undefined ? { content, version } : { content, version, title }),
     });
     if (res.status === 409) {
       const body = (await res.json()) as { version: number; content: string };
