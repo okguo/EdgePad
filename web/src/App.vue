@@ -18,8 +18,9 @@ function toggleTheme() {
   <div class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
     <header class="no-print border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
       <div class="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3">
-        <router-link to="/" class="text-lg font-semibold tracking-tight">
-          Edge<span class="text-sky-600 dark:text-sky-400">Pad</span>
+        <router-link to="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <img src="/favicon.svg" alt="EdgePad" class="h-6 w-6" />
+          <span>Edge<span class="text-sky-600 dark:text-sky-400">Pad</span></span>
         </router-link>
         <span class="text-xs text-slate-400">Cloudflare Serverless 协作文档</span>
         <button

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0ea5e9"/>
+      <stop offset="1" stop-color="#0369a1"/>
+    </linearGradient>
+  </defs>
+  <!-- 圆角底板 -->
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <!-- 文档页（Pad） -->
+  <path d="M22 12h14l10 10v28a2 2 0 0 1-2 2H22a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2z" fill="#ffffff"/>
+  <path d="M36 12l10 10H36z" fill="#bae6fd"/>
+  <!-- 闪电（Edge） -->
+  <path d="M35 20l-9 14h5.5L29 46l11-15h-5.5l4-11z" fill="#f59e0b"/>
+</svg>
