@@ -353,15 +353,16 @@ onMounted(() => {
           </button>
           <span class="relative">
             <button
-              class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+              class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               @click="moveMenuFor = moveMenuFor === doc.id ? null : doc.id"
             >
-              移动
+              ⋯ 操作
             </button>
             <span
               v-if="moveMenuFor === doc.id"
-              class="absolute right-0 z-20 mt-1 w-36 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              class="absolute right-0 z-20 mt-1 w-44 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
             >
+              <p class="px-3 pt-1 pb-0.5 text-xs text-slate-400">移动到</p>
               <button
                 class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                 :class="{ 'text-sky-600': !doc.space_id }"
@@ -370,21 +371,25 @@ onMounted(() => {
               <button
                 v-for="space in spaces"
                 :key="space.id"
-                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                 :class="{ 'text-sky-600': doc.space_id === space.id }"
                 @click="moveDocTo(doc, space.id)"
               >{{ space.name }}</button>
+              <span class="my-1 block border-t border-slate-100 dark:border-slate-700"></span>
+              <button
+                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                @click="moveMenuFor = null; renameDoc(doc)"
+              >重命名</button>
+              <button
+                class="block w-full px-3 py-1.5 text-left text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
+                @click="moveMenuFor = null; removeDoc(doc, false)"
+              >删除</button>
+              <button
+                class="block w-full px-3 py-1.5 text-left text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                @click="moveMenuFor = null; removeDoc(doc, true)"
+              >彻底删除</button>
             </span>
           </span>
-          <button class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100" @click="renameDoc(doc)">
-            重命名
-          </button>
-          <button class="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50" @click="removeDoc(doc, false)">
-            删除
-          </button>
-          <button class="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50" @click="removeDoc(doc, true)">
-            彻底删除
-          </button>
         </li>
       </ul>
     </section>
