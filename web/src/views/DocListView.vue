@@ -353,10 +353,11 @@ onMounted(() => {
           </button>
           <span class="relative">
             <button
-              class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="rounded px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              title="操作"
               @click="moveMenuFor = moveMenuFor === doc.id ? null : doc.id"
             >
-              ⋯ 操作
+              ⋯
             </button>
             <span
               v-if="moveMenuFor === doc.id"
@@ -392,6 +393,9 @@ onMounted(() => {
           </span>
         </li>
       </ul>
+
+      <!-- 点击其他区域收起操作菜单 -->
+      <div v-if="moveMenuFor" class="fixed inset-0 z-10" @click="moveMenuFor = null"></div>
     </section>
 
     <SharePanel
