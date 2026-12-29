@@ -5,6 +5,8 @@
 
 > **当前进度（2026-12 更新）**：Step 0、M1 ✅（含库/知识库分组）、M2 ✅（含分享访问密码）、
 > M3 ✅ 已完成并验收。**已上线：https://pad.yeeook.com**。
+> 迭代需求（均已上线）：库/知识库分组、分享访问密码、链接权限可切换、文章内标题编辑、
+> 亮/暗主题、用量统计（Cloudflare 官方 API，需 `CF_API_TOKEN`）。
 > 部署架构变更：因 Cloudflare 账户级 Pages 限制，前端改由 Workers Static Assets 托管（同域零 CORS）。
 
 ## 总览

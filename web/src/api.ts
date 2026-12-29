@@ -40,6 +40,27 @@ export interface Space {
   updated_at: number;
 }
 
+export interface UsageStats {
+  requestsToday: number;
+  d1RowsReadToday: number;
+  d1RowsWrittenToday: number;
+  d1StorageBytes: number;
+  r2StorageBytes: number;
+  r2ObjectCount: number;
+}
+
+export interface UsageQuota {
+  requestsPerDay: number;
+  d1StorageBytes: number;
+  d1RowsReadPerDay: number;
+  d1RowsWrittenPerDay: number;
+  r2StorageBytes: number;
+}
+
+export type StatsResponse =
+  | { configured: false }
+  | { configured: true; stats: UsageStats; quota: UsageQuota };
+
 export type ShareMode = 'view' | 'edit';
 
 /** 文档设置了访问密码，需要输入密码 */
@@ -161,6 +182,9 @@ export const adminApi = {
   },
   deleteSpace(id: string): Promise<{ ok: true }> {
     return adminFetch(`/api/spaces/${id}`, { method: 'DELETE' });
+  },
+  getStats(): Promise<StatsResponse> {
+    return adminFetch('/api/stats');
   },
   shareReset(
     docId: string,

@@ -90,7 +90,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
     class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4"
     @click.self="emit('close')"
   >
-    <div class="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
+    <div class="w-full max-w-md rounded-lg bg-white p-5 shadow-xl dark:bg-slate-900">
       <div class="mb-3 flex items-center gap-2">
         <h2 class="min-w-0 flex-1 truncate text-base font-semibold">分享「{{ doc.title }}」</h2>
         <span v-if="isRevoked" class="rounded bg-red-100 px-2 py-0.5 text-xs text-red-700">已吊销</span>
@@ -108,7 +108,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
             <select
               :value="readCanEdit ? 'edit' : 'view'"
               :disabled="busy"
-              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs dark:border-slate-600 dark:bg-slate-800"
               @change="setLinkMode('read', $event)"
             >
               <option value="view">只读</option>
@@ -116,7 +116,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
             </select>
           </div>
           <div class="flex gap-1">
-            <input readonly :value="readUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs" />
+            <input readonly :value="readUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800" />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" @click="copy(readUrl, 'read')">
               {{ copiedKey === 'read' ? '已复制' : '复制' }}
             </button>
@@ -128,7 +128,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
             <select
               :value="editCanEdit ? 'edit' : 'view'"
               :disabled="busy"
-              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+              class="rounded border border-slate-300 px-1.5 py-0.5 text-xs dark:border-slate-600 dark:bg-slate-800"
               @change="setLinkMode('edit', $event)"
             >
               <option value="view">只读</option>
@@ -136,7 +136,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
             </select>
           </div>
           <div class="flex gap-1">
-            <input readonly :value="editUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs" />
+            <input readonly :value="editUrl" class="min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800" />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" @click="copy(editUrl, 'edit')">
               {{ copiedKey === 'edit' ? '已复制' : '复制' }}
             </button>
@@ -149,7 +149,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
             <input
               v-model="expiresInput"
               type="datetime-local"
-              class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs"
+              class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-800"
             />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" :disabled="busy" @click="setExpiry">
               {{ expiresInput ? '设置' : '永久' }}
@@ -166,7 +166,7 @@ function setLinkMode(link: 'read' | 'edit', event: Event) {
               inputmode="numeric"
               maxlength="4"
               placeholder="2-4 位数字，留空即完全开放"
-              class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs"
+              class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-800"
               @keyup.enter="setPassword"
             />
             <button class="rounded-md border border-slate-300 px-2 text-xs hover:bg-slate-100" :disabled="busy" @click="setPassword">

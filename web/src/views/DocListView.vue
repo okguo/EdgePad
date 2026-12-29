@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { adminApi, getAdminSecret, setAdminSecret, type DocMeta, type ShareInfo, type Space } from '../api';
 import SharePanel from '../components/SharePanel.vue';
+import UsagePanel from '../components/UsagePanel.vue';
 
 const router = useRouter();
 
@@ -189,8 +190,8 @@ function fmtTime(ts: number): string {
 }
 
 const sideItem =
-  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100';
-const sideActive = 'bg-sky-50 font-medium text-sky-700';
+  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800';
+const sideActive = 'bg-sky-50 font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-300';
 
 onMounted(() => {
   if (authed.value) void Promise.all([loadDocs(), loadSpaces()]);
@@ -199,14 +200,14 @@ onMounted(() => {
 
 <template>
   <!-- 管理密钥门禁 -->
-  <div v-if="!authed" class="mx-auto mt-16 max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+  <div v-if="!authed" class="mx-auto mt-16 max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
     <h1 class="mb-1 text-lg font-semibold">管理员登录</h1>
-    <p class="mb-4 text-sm text-slate-500">输入 Admin Secret 管理文档（保存在本机浏览器）。</p>
+    <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">输入 Admin Secret 管理文档（保存在本机浏览器）。</p>
     <input
       v-model="secretInput"
       type="password"
       placeholder="ADMIN_SECRET"
-      class="mb-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500"
+      class="mb-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 dark:border-slate-600 dark:bg-slate-800"
       @keyup.enter="login"
     />
     <p v-if="authError" class="mb-3 text-sm text-red-600">{{ authError }}</p>
@@ -228,7 +229,7 @@ onMounted(() => {
 
     <!-- 侧边栏：库导航（移动端抽屉） -->
     <aside
-      class="w-56 shrink-0 rounded-lg border border-slate-200 bg-white p-3 transition-transform max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-64 max-md:overflow-y-auto max-md:rounded-none"
+      class="w-56 shrink-0 rounded-lg border border-slate-200 bg-white p-3 transition-transform max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-64 max-md:overflow-y-auto max-md:rounded-none dark:border-slate-700 dark:bg-slate-900"
       :class="drawerOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full'"
     >
       <p class="mb-2 px-3 text-xs font-semibold tracking-wide text-slate-400">知识库</p>
@@ -261,12 +262,12 @@ onMounted(() => {
           </span>
         </div>
       </nav>
-      <div class="mt-2 border-t border-slate-100 pt-2">
+      <div class="mt-2 border-t border-slate-100 pt-2 dark:border-slate-700">
         <div v-if="addingSpace" class="flex gap-1 px-1">
           <input
             v-model="newSpaceName"
             placeholder="库名称"
-            class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-sky-500"
+            class="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-slate-600 dark:bg-slate-800"
             @keyup.enter="addSpace"
             @keyup.esc="addingSpace = false"
           />
@@ -274,19 +275,22 @@ onMounted(() => {
         </div>
         <button
           v-else
-          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-100"
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           @click="addingSpace = true"
         >
           + 新建库
         </button>
       </div>
+
+      <!-- 用量统计（官方 API，需配置 CF_API_TOKEN） -->
+      <UsagePanel />
     </aside>
 
     <!-- 文档列表 -->
     <section class="min-w-0 flex-1">
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <button
-          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm md:hidden"
+          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm md:hidden dark:border-slate-600 dark:bg-slate-800"
           title="库导航"
           @click="drawerOpen = true"
         >☰</button>
@@ -304,7 +308,7 @@ onMounted(() => {
           + TXT
         </button>
         <label
-          class="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100"
+          class="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"
           :class="{ 'opacity-50': uploading }"
         >
           {{ uploading ? '上传中…' : '上传 .docx / .pdf' }}
@@ -312,7 +316,7 @@ onMounted(() => {
         </label>
         <select
           v-model="typeFilter"
-          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+          class="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-600 dark:bg-slate-800"
           @change="loadDocs"
         >
           <option value="">全部类型</option>
@@ -332,13 +336,13 @@ onMounted(() => {
         这里还没有文档，点击上方按钮新建或上传。
       </p>
 
-      <ul v-else class="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+      <ul v-else class="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
         <li v-for="doc in docs" :key="doc.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
           <button class="min-w-0 flex-1 text-left" @click="openDoc(doc)">
             <span class="block truncate font-medium hover:text-sky-700">{{ doc.title }}</span>
             <span class="text-xs text-slate-400">v{{ doc.version }} · 更新于 {{ fmtTime(doc.updated_at) }}</span>
           </button>
-          <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ TYPE_LABEL[doc.doc_type] }}</span>
+          <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ TYPE_LABEL[doc.doc_type] }}</span>
           <span v-if="doc.revoked === 1" class="rounded bg-red-100 px-2 py-0.5 text-xs text-red-600">已吊销</span>
           <span v-if="doc.has_password === 1" class="text-xs" title="已设访问密码">🔒</span>
           <button
@@ -356,10 +360,10 @@ onMounted(() => {
             </button>
             <span
               v-if="moveMenuFor === doc.id"
-              class="absolute right-0 z-20 mt-1 w-36 rounded-md border border-slate-200 bg-white py-1 shadow-lg"
+              class="absolute right-0 z-20 mt-1 w-36 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
             >
               <button
-                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+                class="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                 :class="{ 'text-sky-600': !doc.space_id }"
                 @click="moveDocTo(doc, null)"
               >未分组</button>

@@ -18,6 +18,10 @@ migrations_dir = "migrations"
 binding = "BUCKET"
 bucket_name = "edgepad-files"
 
+# 用量统计：Cloudflare 账号 ID（API Token 用 `wrangler secret put CF_API_TOKEN` 配置）
+[vars]
+CF_ACCOUNT_ID = "7eea73095debbac55da36d3214c6781c"
+
 # Workers Static Assets：托管 web/dist 前端产物（须在数组表之后定义，避免 TOML 归属歧义）
 [assets]
 directory = "../web/dist"

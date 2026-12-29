@@ -204,16 +204,16 @@ onBeforeUnmount(() => {
   </p>
 
   <!-- 访问密码门禁 -->
-  <div v-else-if="needPassword" class="mx-auto mt-16 max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+  <div v-else-if="needPassword" class="mx-auto mt-16 max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
     <h2 class="mb-1 text-lg font-semibold">需要访问密码</h2>
-    <p class="mb-4 text-sm text-slate-500">这篇文档设有访问密码，请输入后继续。</p>
+    <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">这篇文档设有访问密码，请输入后继续。</p>
     <input
       v-model="passwordInput"
       type="password"
       inputmode="numeric"
       maxlength="4"
       placeholder="2-4 位数字密码"
-      class="mb-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500"
+      class="mb-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 dark:border-slate-600 dark:bg-slate-800"
       @keyup.enter="submitPassword"
     />
     <p v-if="passwordError" class="mb-3 text-sm text-red-600">{{ passwordError }}</p>
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
       <input
         v-if="canEdit"
         v-model="editTitle"
-        class="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-lg font-semibold outline-none hover:border-slate-300 focus:border-sky-500"
+        class="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-lg font-semibold outline-none hover:border-slate-300 focus:border-sky-500 dark:hover:border-slate-600"
         placeholder="文档标题"
         @input="onEdit()"
       />
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
       <textarea
         v-model="txtContent"
         :readonly="!canEdit"
-        class="screen-only min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500"
+        class="screen-only min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-900"
         placeholder="输入纯文本内容…"
         @input="onEdit()"
       ></textarea>

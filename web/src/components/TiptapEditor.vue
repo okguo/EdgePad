@@ -72,7 +72,7 @@ const editor = useEditor({
   ],
   editorProps: {
     attributes: {
-      class: 'prose prose-slate max-w-none px-4 py-3 focus:outline-none min-h-[50vh]',
+      class: 'prose prose-slate dark:prose-invert max-w-none px-4 py-3 focus:outline-none min-h-[50vh]',
     },
     handlePaste: (_view, event) => {
       const image = Array.from(event.clipboardData?.files ?? []).find((f) =>
@@ -100,18 +100,18 @@ function setContent(markdown: string) {
 
 defineExpose({ setContent });
 
-const btn = 'rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-200 disabled:opacity-40';
+const btn = 'rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700';
 </script>
 
 <template>
-  <div class="print-area rounded-lg border border-slate-200 bg-white">
+  <div class="print-area rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
     <!-- 工具栏：横向滚动 + 可折叠，兼容移动端与虚拟键盘 -->
     <div
       v-if="editable"
-      class="no-print flex items-center border-b border-slate-200 px-2 py-1.5"
+      class="no-print flex items-center border-b border-slate-200 px-2 py-1.5 dark:border-slate-700"
     >
       <button
-        class="mr-1 shrink-0 rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-200"
+        class="mr-1 shrink-0 rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
         :title="toolbarOpen ? '收起工具栏' : '展开工具栏'"
         @click="toolbarOpen = !toolbarOpen"
       >

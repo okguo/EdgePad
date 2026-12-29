@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* 亮/暗主题：class 策略（<html class="dark">），由 index.html 内联脚本预置防闪烁 */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* 导出 PDF：仅打印 .print-area 正文区域，隐藏导航/工具栏/按钮 */
 .print-only {
   display: none;

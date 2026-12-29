@@ -4,6 +4,9 @@ export interface Env {
   /** 未配置时回落到 DEFAULT_ADMIN_SECRET */
   ADMIN_SECRET?: string;
   ASSETS: Fetcher;
+  /** Cloudflare 官方用量统计（未配置则 /api/stats 返回 configured=false） */
+  CF_API_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
 }
 
 export interface DocumentRow {

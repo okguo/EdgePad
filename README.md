@@ -13,7 +13,8 @@
 - **📄 导出 PDF**：浏览器原生 `window.print()` + 专用 `@media print` 样式，零后端成本、文字可选中
 - **🔗 双链接权限**：每篇文档独立的只读 / 编辑分享链接，权限可在只读⇄读写间切换（URL 不变），支持吊销、重置、过期时间与 2-4 位数字访问密码（未设即完全开放），写入权限服务端二次校验
 - **📱 移动端友好**：工具栏横向滚动/折叠，适配 iOS Safari 与 Android Chrome 虚拟键盘视口
-- **💰 零成本起步**：全站托管于 Cloudflare 免费生态（Pages + Workers + D1 + R2），无需自建服务器
+- **📊 用量统计**：侧边栏展示请求 / D1 / R2 的免费额度与已用量（Cloudflare 官方 API，进度条预警）
+- **💰 零成本起步**：全站托管于 Cloudflare 免费生态（Workers + D1 + R2），无需自建服务器
 
 ## 🏗 技术架构
 
@@ -93,6 +94,9 @@ npm run db:migrate:remote
 # 3.（可选）设置生产管理密钥；不设置时使用默认值 122333
 npx wrangler secret put ADMIN_SECRET
 
+# 3.5（可选）配置用量统计 API Token（权限：Account Analytics Read + D1 Read）
+npx wrangler secret put CF_API_TOKEN
+
 # 4. 构建前端并部署（Worker + 静态资产）
 npm run build
 npm run deploy -w worker
@@ -128,6 +132,7 @@ routes = [{ pattern = "pad.yeeook.com/*", zone_name = "yeeook.com" }]
 | 管理端 | `POST /api/docs/upload` | 上传 .docx/.pdf（≤ 20MB）至 R2 |
 | 管理端 | `DELETE /api/docs/:id` | 软删除 / 彻底删除 |
 | 管理端 | `POST /api/docs/:id/share/reset` | 分享管理：重置 / 吊销 / 恢复 / 过期 / 访问密码 / 权限切换 |
+| 管理端 | `GET /api/stats` | 用量统计（Cloudflare 官方 API，需 `CF_API_TOKEN`） |
 | 协作端 | `GET /api/public/docs/:id?token=xxx` | 校验 Token，返回文档与权限模式 |
 | 协作端 | `PUT /api/public/docs/:id?token=xxx` | 保存（乐观锁，冲突返回 409） |
 | 协作端 | `GET /api/public/files/:id?token=xxx` | 流式代理 R2 文件（支持下载） |

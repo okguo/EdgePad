@@ -78,6 +78,11 @@
 
 * 在文档大改或定时保存时，将历史版本内容写入 R2 快照目录并在 D1 记录，支持误操作后的版本回退。
 
+### 4.7 用量统计（管理端）
+
+* 管理后台侧边栏展示 Cloudflare 官方用量：请求数（今日）、D1 存储与行读/写（今日）、R2 存储与对象数，并对照免费额度显示进度。
+* 数据来自 Cloudflare GraphQL Analytics API 与 D1 REST API；需配置只读 API Token（`CF_API_TOKEN`，权限 Account Analytics Read + D1 Read），未配置时仅显示配置指引。
+
 ## 5. 数据模型设计（Cloudflare D1）
 
 ### 5.1 `documents`（文档主表）

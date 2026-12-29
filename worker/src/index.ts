@@ -3,6 +3,7 @@ import type { Context, Next } from 'hono';
 import type { DocumentRow, Env, ShareRow } from './types';
 import { DOCX_MIME, MAX_FILE_SIZE, MAX_IMAGE_SIZE, PDF_MIME } from './types';
 import { checkShareToken, hashPassword, isAdmin, newId, newToken } from './auth';
+import { QUOTA, fetchUsageStats } from './stats';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -21,6 +22,7 @@ app.use('/api/docs/*', adminAuth);
 app.use('/api/images', adminAuth);
 app.use('/api/spaces', adminAuth);
 app.use('/api/spaces/*', adminAuth);
+app.use('/api/stats', adminAuth);
 
 async function spaceExists(db: D1Database, id: string): Promise<boolean> {
   const row = await db.prepare('SELECT id FROM spaces WHERE id = ?').bind(id).first();
@@ -139,6 +141,15 @@ app.patch('/api/docs/:id', async (c) => {
   ).bind(...params).run();
   if (res.meta.changes === 0) return c.json({ error: 'not found' }, 404);
   return c.json({ ok: true });
+});
+
+// ---------- 管理端：用量统计（Cloudflare 官方 API，需 CF_API_TOKEN） ----------
+app.get('/api/stats', async (c) => {
+  const stats = await fetchUsageStats(c.env).catch((e: unknown) => {
+    throw new Error(e instanceof Error ? e.message : 'Cloudflare API 调用失败');
+  });
+  if (!stats) return c.json({ configured: false });
+  return c.json({ configured: true, stats, quota: QUOTA });
 });
 
 // ---------- 管理端：库列表（含文档数） ----------
