@@ -248,17 +248,18 @@ onBeforeUnmount(() => {
       @update="onEdit"
     />
 
-    <!-- TXT：纯文本 -->
-    <textarea
-      v-else-if="doc.doc_type === 'txt'"
-      v-model="txtContent"
-      :readonly="!canEdit"
-      class="screen-only min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500"
-      placeholder="输入纯文本内容…"
-      @input="onEdit()"
-    ></textarea>
-    <!-- textarea 打印只显示可视区域，打印时切换为完整 pre -->
-    <pre v-if="doc.doc_type === 'txt'" class="print-area print-only rounded-lg bg-white px-4 py-3 font-mono text-sm whitespace-pre-wrap">{{ txtContent }}</pre>
+    <!-- TXT：纯文本（textarea 与打印专用 pre 必须在同一分支，避免打断 v-else-if 链） -->
+    <template v-else-if="doc.doc_type === 'txt'">
+      <textarea
+        v-model="txtContent"
+        :readonly="!canEdit"
+        class="screen-only min-h-[50vh] w-full rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-sm outline-none focus:border-sky-500"
+        placeholder="输入纯文本内容…"
+        @input="onEdit()"
+      ></textarea>
+      <!-- textarea 打印只显示可视区域，打印时切换为完整 pre -->
+      <pre class="print-area print-only rounded-lg bg-white px-4 py-3 font-mono text-sm whitespace-pre-wrap">{{ txtContent }}</pre>
+    </template>
 
     <!-- docx/pdf：只读预览 + 原文件下载 -->
     <DocxPreview v-else-if="doc.doc_type === 'docx'" :doc-id="docId" :token="token" :password="password || undefined" />
